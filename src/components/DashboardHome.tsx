@@ -65,6 +65,9 @@ interface DashboardHomeProps {
 
 type FeedFilter = 'all' | 'request' | 'activity';
 
+// ✅ NEW: which chart is showing (pie is the startup view)
+type ChartView = 'pie' | 'line';
+
 // ✅ A pending request coming from Manage Users collections
 interface PendingRequest {
   id: string;
@@ -90,6 +93,16 @@ const FEED_TABS: { key: FeedFilter; label: string }[] = [
   { key: 'all', label: 'All' },
   { key: 'activity', label: 'Recent activity' },
   { key: 'request', label: 'New requests' },
+];
+
+// ✅ NEW: pie chart categories + colors
+const PIE_CATEGORIES: { key: string; color: string }[] = [
+  { key: 'Fire',     color: '#ef3b4a' },
+  { key: 'Medical',  color: '#3b7cff' },
+  { key: 'Flood',    color: '#ffa826' },
+  { key: 'Crime',    color: '#22a559' },
+  { key: 'Accident', color: '#9b51e0' },
+  { key: 'Other',    color: '#aab8e8' },
 ];
 
 // ============================================================
@@ -216,6 +229,12 @@ function normalizeIncidentType(raw?: string, specific?: string): string {
   return cleaned || 'Incident';
 }
 
+// ✅ NEW: map any incident type to one of the pie categories
+function toPieCategory(rawType: string): string {
+  const t = normalizeIncidentType(rawType);
+  return PIE_CATEGORIES.some((c) => c.key === t) ? t : 'Other';
+}
+
 function parseDate(value: any): Date | null {
   if (!value) return null;
   try {
@@ -277,19 +296,17 @@ function useCountUp(target: number, duration = 700) {
 // ============================================================
 // SMALL COMPONENTS
 // ============================================================
+// ✅ KPI card: no icon, label centered
 const KpiCard: React.FC<{
   label: string;
   value: number;
-  icon: string;
-  iconBg: string;
+  icon?: string;
+  iconBg?: string;
   trend?: { text: string; tone: 'forest' | 'gold' | 'muted'; pulse?: boolean };
-}> = ({ label, value, icon, iconBg, trend }) => (
+}> = ({ label, value, trend }) => (
   <div className="glass-card kpi-card">
     <div className="kpi-top">
       <span className="kpi-label">{label}</span>
-      <div className={`kpi-icon ${iconBg} ${trend?.pulse ? 'kpi-icon-live' : ''}`}>
-        <i data-lucide={icon} />
-      </div>
     </div>
     <div className="kpi-bottom">
       <span className="kpi-value">{value}</span>
@@ -323,6 +340,7 @@ const DashboardHome: React.FC<DashboardHomeProps> = ({
   onTabChange,
 }) => {
   const weeklyChartRef = useRef<HTMLCanvasElement | null>(null);
+  const pieCanvasRef = useRef<HTMLCanvasElement | null>(null); // ✅ NEW
   const chartsRef = useRef<any[]>([]);
   const dateInputRef = useRef<HTMLInputElement>(null);
 
@@ -357,9 +375,12 @@ const DashboardHome: React.FC<DashboardHomeProps> = ({
   const activityCreatedAtCache = useRef<Map<string, number>>(new Map());
 
   // ✅ Chart filter state & Calendar state
-  const [chartFilter, setChartFilter] = useState<'daily' | 'weekly' | 'monthly'>('daily');
+  const [chartFilter, setChartFilter] = useState<'daily' | 'monthly'>('daily');
   const [selectedDate, setSelectedDate] = useState<Date>(new Date());
   const [calendarOpen, setCalendarOpen] = useState(false);
+
+  // ✅ NEW: chart view (pie is the startup view)
+  const [chartView, setChartView] = useState<ChartView>('pie');
 
   // Ref for clicking outside the calendar
   const calendarRef = useRef<HTMLDivElement>(null);
@@ -411,9 +432,6 @@ const DashboardHome: React.FC<DashboardHomeProps> = ({
   // ============================================================
   // ✅ NEW REQUESTS LISTENERS
   //    password_reset_requests + profile_update_requests (pending)
-  //    → shown in the "All" and "New requests" tabs.
-  //    Items vanish automatically once approved / rejected / dismissed
-  //    in Manage Users (status is no longer 'pending').
   // ============================================================
   useEffect(() => {
     const db = getFirestore();
@@ -542,8 +560,6 @@ const DashboardHome: React.FC<DashboardHomeProps> = ({
         activities.sort((a, b) => b.createdAt - a.createdAt);
 
         // ✅ Same incident / same event = ONE feed item.
-        //    Uses sourceKey when it exists, otherwise title + meta
-        //    (e.g. "Incident report verified" + "Crime at 375 Naga - Uling Road…").
         const seen = new Set<string>();
         const uniqueActivities = activities.filter((a) => {
           const dedupeKey = a.sourceKey
@@ -691,7 +707,6 @@ const DashboardHome: React.FC<DashboardHomeProps> = ({
         const set = new Set<string>();
         snapshot.docs.forEach((d) => {
           const data = d.data();
-          // ✅ Collect EVERY id a final report may use to point at its incident
           [
             data.incidentId,
             data.incidentReportId,
@@ -1535,16 +1550,13 @@ const DashboardHome: React.FC<DashboardHomeProps> = ({
 
           const sourceKey = `lora:${d.id}`;
 
-          // Skip if already logged
           if (data[FLAG_LORA_LOGGED] === true) return;
-          // Skip if tombstoned (deleted by user)
           if (hiddenKeys.has(sourceKey)) return;
 
           const flightKey = `lora-${d.id}`;
           if (inFlightRef.current.has(flightKey)) return;
           inFlightRef.current.add(flightKey);
 
-          // ── Incident type ──
           const incidentType = normalizeIncidentType(
             data.incidentType ||
               data.incident_type ||
@@ -1552,13 +1564,11 @@ const DashboardHome: React.FC<DashboardHomeProps> = ({
               'Emergency'
           );
 
-          // ── Device ID ──
           const deviceId =
             data.deviceId ||
             data.device_id ||
             'Unknown Device';
 
-          // ── Location ──
           const lat =
             data.latitude !== undefined && data.latitude !== null
               ? String(data.latitude)
@@ -1573,7 +1583,6 @@ const DashboardHome: React.FC<DashboardHomeProps> = ({
               ? `${lat}, ${lon}`
               : 'no GPS fix';
 
-          // ── Signal info ──
           const rssi = data.rssi ?? null;
           const snr = data.snr ?? null;
 
@@ -1604,7 +1613,6 @@ const DashboardHome: React.FC<DashboardHomeProps> = ({
                 flagErr?.code,
                 flagErr?.message
               );
-              // Fallback → write a tombstone so this never re-logs
               try {
                 await setDoc(
                   doc(
@@ -1687,9 +1695,7 @@ const DashboardHome: React.FC<DashboardHomeProps> = ({
 
           const sourceKey = `lora-forward:${d.id}`;
 
-          // Skip if already logged
           if (data[FLAG_LORA_FORWARD_LOGGED] === true) return;
-          // Skip if tombstoned (deleted by user)
           if (hiddenKeys.has(sourceKey)) return;
 
           // Only log LoRa-sourced forwards (skip other sources)
@@ -1700,7 +1706,6 @@ const DashboardHome: React.FC<DashboardHomeProps> = ({
           if (inFlightRef.current.has(flightKey)) return;
           inFlightRef.current.add(flightKey);
 
-          // ── Incident type ──
           const incidentType = normalizeIncidentType(
             data.type ||
               data.incidentType ||
@@ -1708,20 +1713,17 @@ const DashboardHome: React.FC<DashboardHomeProps> = ({
               'Emergency'
           );
 
-          // ── Device ID ──
           const deviceId =
             data.deviceId ||
             data.device_id ||
             'Unknown Device';
 
-          // ── Location ──
           const locationLabel =
             data.address ||
             data.location ||
             data.coordinates ||
             'unknown location';
 
-          // ── Forwarded-by ──
           const forwardedBy =
             data.forwardedBy ||
             data.verifiedBy ||
@@ -1737,7 +1739,6 @@ const DashboardHome: React.FC<DashboardHomeProps> = ({
           let activityRef: any = null;
 
           try {
-            // 1️⃣ Write the flag FIRST on the forwarded doc
             try {
               await updateDoc(d.ref, {
                 [FLAG_LORA_FORWARD_LOGGED]: true,
@@ -1772,7 +1773,6 @@ const DashboardHome: React.FC<DashboardHomeProps> = ({
               return;
             }
 
-            // 2️⃣ Only after the flag succeeds, create the activity entry
             activityRef = doc(collection(db, 'activity_feed'));
             await setDoc(activityRef, {
               type: 'activity',
@@ -1985,7 +1985,7 @@ const DashboardHome: React.FC<DashboardHomeProps> = ({
 
   useEffect(() => {
     window.lucide?.createIcons();
-  }, [toast, liveActivity, pendingRequests, firestoreIncidents, isClearing, chartFilter, calendarOpen, selectedDate]);
+  }, [toast, liveActivity, pendingRequests, firestoreIncidents, isClearing, chartFilter, calendarOpen, selectedDate, chartView]);
 
   // Close the green "open" state if the native date picker is dismissed
   useEffect(() => {
@@ -2001,8 +2001,6 @@ const DashboardHome: React.FC<DashboardHomeProps> = ({
   //    live status from responder_tracking + final_reports.
   // ============================================================
   const effectiveIncidents = useMemo<Incident[]>(() => {
-    // ✅ Only incidents that really exist in Firebase (incident_reports).
-    //    The `incidents` prop (local / cached data) is no longer used.
     const base = firestoreIncidents;
 
     const mapped = base.map((inc) => {
@@ -2042,10 +2040,6 @@ const DashboardHome: React.FC<DashboardHomeProps> = ({
     });
 
     // ✅ Same incident = ONE incident, even if it was saved as 2 documents.
-    //    1) Documents that share ANY id (doc id, incidentId, reportId, …) are merged.
-    //    2) Documents with the same type + location reported within 5 minutes
-    //       of each other are also treated as the same incident.
-    //    A resolved copy wins over an open one.
     const groups: Incident[] = [];
     const idToGroup = new Map<string, number>();
     const FIVE_MIN = 5 * 60 * 1000;
@@ -2106,8 +2100,6 @@ const DashboardHome: React.FC<DashboardHomeProps> = ({
   }, [firestoreIncidents, finalReportIds, effectiveIncidents]);
 
   // ---------- KPIs ----------
-  // ✅ Open incidents = Firebase incidents that are NOT resolved yet.
-  //    When an incident is resolved it vanishes from Total + Active.
   const openIncidents = effectiveIncidents.filter(
     (i) => !['Resolved', 'Completed', 'Closed'].includes(i.status)
   ).length;
@@ -2121,7 +2113,7 @@ const DashboardHome: React.FC<DashboardHomeProps> = ({
       ? Math.round((resolvedIncidents / (resolvedIncidents + openIncidents)) * 100)
       : null;
 
-  // ✅ Count every account from the Manage Users collection (already in `users` state)
+  // ✅ Count every account from the Manage Users collection
   const activeResponders = users.length;
 
   const totalDisplay = useCountUp(totalIncidents);
@@ -2135,7 +2127,6 @@ const DashboardHome: React.FC<DashboardHomeProps> = ({
 
     if (chartFilter === 'daily') {
       const days: { key: string; label: string }[] = [];
-      // Generate 7 days ending on selectedDate
       for (let i = 6; i >= 0; i--) {
         const d = new Date(baseDate);
         d.setDate(d.getDate() - i);
@@ -2165,56 +2156,7 @@ const DashboardHome: React.FC<DashboardHomeProps> = ({
         reportedTotal: reported.reduce((a, b) => a + b, 0),
         resolvedTotal: resolved.reduce((a, b) => a + b, 0),
       };
-    } else if (chartFilter === 'weekly') {
-      // Weekly view: 12 weeks ending on the week of selectedDate
-      const buckets: { label: string; key: string; reported: number; resolved: number }[] = [];
-
-      // Normalize baseDate to start of its week (Monday)
-      // ✅ FIX: copy the date first so we never mutate `selectedDate` state
-      const day = baseDate.getDay();
-      const diff = baseDate.getDate() - day + (day === 0 ? -6 : 1);
-      const startOfWeek = new Date(baseDate);
-      startOfWeek.setDate(diff);
-      startOfWeek.setHours(0, 0, 0, 0);
-
-      for (let i = 11; i >= 0; i--) {
-        const d = new Date(startOfWeek);
-        d.setDate(d.getDate() - i * 7);
-        buckets.push({
-          label: `${d.getMonth() + 1}/${d.getDate()}`,
-          key: d.toDateString(), // Use start of week as key
-          reported: 0,
-          resolved: 0,
-        });
-      }
-
-      effectiveIncidents.forEach((inc) => {
-        const incDate = new Date(inc.reportedAt);
-        incDate.setHours(0, 0, 0, 0);
-
-        for (let i = 0; i < buckets.length; i++) {
-          const bucketStart = new Date(buckets[i].key);
-          const bucketEnd = new Date(bucketStart);
-          bucketEnd.setDate(bucketStart.getDate() + 6);
-          if (incDate >= bucketStart && incDate <= bucketEnd) {
-            buckets[i].reported += 1;
-            if (inc.status === 'Resolved') {
-              buckets[i].resolved += 1;
-            }
-            break;
-          }
-        }
-      });
-
-      return {
-        labels: buckets.map((b) => b.label),
-        reported: buckets.map((b) => b.reported),
-        resolved: buckets.map((b) => b.resolved),
-        reportedTotal: buckets.reduce((a, b) => a + b.reported, 0),
-        resolvedTotal: buckets.reduce((a, b) => a + b.resolved, 0),
-      };
     } else {
-      // Monthly view: 12 months ending on selectedDate
       const now = selectedDate;
       const buckets: { label: string; key: string; reported: number; resolved: number }[] = [];
 
@@ -2248,47 +2190,71 @@ const DashboardHome: React.FC<DashboardHomeProps> = ({
     }
   }, [effectiveIncidents, chartFilter, selectedDate]);
 
-  // ---------- Date-range label for the Calendar button ----------
-  const rangeLabel = useMemo(() => {
-    let end = new Date(selectedDate);
-    end.setHours(0, 0, 0, 0);
-    let start = new Date(end);
+  // ---------- Date range (shared by the calendar label + the pie chart) ----------
+  const rangeBounds = useMemo(() => {
+    const ref = new Date(selectedDate);
+    ref.setHours(0, 0, 0, 0);
 
+    let start: Date;
+    let end: Date;
     if (chartFilter === 'daily') {
-      start.setDate(end.getDate() - 6);
-    } else if (chartFilter === 'weekly') {
-      const day = end.getDay();
-      const monday = new Date(end);
-      monday.setDate(end.getDate() - day + (day === 0 ? -6 : 1));
-      start = new Date(monday);
-      start.setDate(monday.getDate() - 11 * 7);
-      end = new Date(monday);
-      end.setDate(monday.getDate() + 6);
+      start = new Date(ref);
+      start.setDate(ref.getDate() - 6);
+      end = new Date(ref);
     } else {
-      start = new Date(end.getFullYear(), end.getMonth() - 11, 1);
-      end = new Date(end.getFullYear(), end.getMonth() + 1, 0);
+      start = new Date(ref.getFullYear(), ref.getMonth() - 11, 1);
+      end = new Date(ref.getFullYear(), ref.getMonth() + 1, 0);
     }
-    return formatRangeLabel(start, end);
+    const endOfDay = new Date(end);
+    endOfDay.setHours(23, 59, 59, 999);
+    return { start, end, endOfDay };
   }, [selectedDate, chartFilter]);
+
+  const rangeLabel = useMemo(
+    () => formatRangeLabel(rangeBounds.start, rangeBounds.end),
+    [rangeBounds]
+  );
+
+  // ✅ Pie chart data: incidents grouped by type, inside the selected date range
+  const pieData = useMemo(() => {
+    const counts: Record<string, number> = {};
+    PIE_CATEGORIES.forEach((c) => (counts[c.key] = 0));
+    const from = rangeBounds.start.getTime();
+    const to = rangeBounds.endOfDay.getTime();
+
+    effectiveIncidents.forEach((inc) => {
+      const t = new Date(inc.reportedAt).getTime();
+      if (t < from || t > to) return;
+      counts[toPieCategory(inc.type)] += 1;
+    });
+
+    const total = Object.values(counts).reduce((a, b) => a + b, 0);
+    return {
+      total,
+      rows: PIE_CATEGORIES.map((c) => ({
+        ...c,
+        value: counts[c.key],
+        pct: total ? (counts[c.key] / total) * 100 : 0,
+      })),
+    };
+  }, [effectiveIncidents, rangeBounds]);
 
   // ---------- Feed state ----------
   const [feedFilter, setFeedFilter] = useState<FeedFilter>('all');
 
   const showFeed = (key: FeedFilter) => feedFilter === 'all' || feedFilter === key;
 
-
-  // ---------- Charts ----------
+  // ---------- Charts (Pie OR Multi-Series Line) ----------
   useEffect(() => {
     const initCharts = () => {
       if (!window.Chart) return;
       const charts: any[] = [];
 
-      // Colours tuned for the navy analytics card (same navy as the header)
-      const reported = cssVar('--chart-reported', '#6F9BFF');
-      const resolved = cssVar('--chart-resolved', '#5EEAD4');
+      const reported = cssVar('--chart-reported', '#3B6DF0');
+      const resolved = cssVar('--chart-resolved', '#14B8A6');
       const navy = cssVar('--navy', '#0B1A3E');
-      const tickColor = 'rgba(255, 255, 255, 0.65)';
-      const gridColor = 'rgba(255, 255, 255, 0.08)';
+      const tickColor = 'rgba(15, 27, 58, 0.65)';
+      const gridColor = 'rgba(15, 27, 58, 0.08)';
 
       const tooltipBase = {
         backgroundColor: '#ffffff',
@@ -2300,16 +2266,84 @@ const DashboardHome: React.FC<DashboardHomeProps> = ({
         cornerRadius: 10,
         displayColors: true,
         boxPadding: 4,
-        titleFont: { family: 'Plus Jakarta Sans', size: 12, weight: '700' },
-        bodyFont: { family: 'Plus Jakarta Sans', size: 11.5 },
+        titleFont: { family: 'Inter', size: 12, weight: '700' },
+        bodyFont: { family: 'Inter', size: 11.5 },
       };
 
-      if (weeklyChartRef.current) {
+      // ===================== PIE =====================
+      if (chartView === 'pie') {
+        const ctx = pieCanvasRef.current?.getContext('2d');
+        if (ctx && pieData.total > 0) {
+          // draws "50%" / "8.3%" on each slice
+          const sliceLabels = {
+            id: 'sliceLabels',
+            afterDatasetsDraw(chart: any) {
+              const { ctx: c } = chart;
+              const meta = chart.getDatasetMeta(0);
+              const values: number[] = chart.data.datasets[0].data;
+              const total = values.reduce((a, b) => a + b, 0);
+              c.save();
+              c.fillStyle = '#fff';
+              c.textAlign = 'center';
+              c.textBaseline = 'middle';
+              c.font = '700 15px Inter, sans-serif';
+              meta.data.forEach((arc: any, i: number) => {
+                if (!values[i]) return;
+                const pct = (values[i] / total) * 100;
+                if (pct < 4) return; // too thin to label
+                const pos = arc.tooltipPosition();
+                c.fillText(`${Number(pct.toFixed(1))}%`, pos.x, pos.y);
+              });
+              c.restore();
+            },
+          };
+
+          charts.push(
+            new window.Chart(ctx, {
+              type: 'pie',
+              data: {
+                labels: pieData.rows.map((r) => r.key),
+                datasets: [
+                  {
+                    data: pieData.rows.map((r) => r.value),
+                    backgroundColor: pieData.rows.map((r) => r.color),
+                    borderColor: '#ffffff',
+                    borderWidth: 2,
+                  },
+                ],
+              },
+              options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                plugins: {
+                  legend: { display: false },
+                  tooltip: {
+                    ...tooltipBase,
+                    callbacks: {
+                      label: (item: any) => {
+                        const pct = pieData.total
+                          ? ((item.parsed / pieData.total) * 100).toFixed(1)
+                          : '0';
+                        return ` ${item.label}: ${item.parsed} (${pct}%)`;
+                      },
+                    },
+                  },
+                },
+                animation: { duration: 900, easing: 'easeOutQuart' },
+              },
+              plugins: [sliceLabels],
+            })
+          );
+        }
+      }
+
+      // ===================== MULTI-SERIES LINE =====================
+      if (chartView === 'line' && weeklyChartRef.current) {
         const ctx = weeklyChartRef.current.getContext('2d');
         if (ctx) {
           const gradient = ctx.createLinearGradient(0, 0, 0, 260);
-          gradient.addColorStop(0, 'rgba(111, 155, 255, 0.35)');
-          gradient.addColorStop(1, 'rgba(111, 155, 255, 0)');
+          gradient.addColorStop(0, 'rgba(59, 109, 240, 0.25)');
+          gradient.addColorStop(1, 'rgba(59, 109, 240, 0)');
 
           charts.push(
             new window.Chart(ctx, {
@@ -2325,7 +2359,7 @@ const DashboardHome: React.FC<DashboardHomeProps> = ({
                     borderWidth: 3,
                     fill: true,
                     tension: 0.4,
-                    pointBackgroundColor: navy,
+                    pointBackgroundColor: '#ffffff',
                     pointBorderColor: reported,
                     pointBorderWidth: 2,
                     pointRadius: 4,
@@ -2355,7 +2389,7 @@ const DashboardHome: React.FC<DashboardHomeProps> = ({
                     ticks: {
                       precision: 0,
                       color: tickColor,
-                      font: { family: 'Plus Jakarta Sans', size: 11 },
+                      font: { family: 'Inter', size: 11 },
                     },
                     grid: { color: gridColor },
                     border: { display: false },
@@ -2364,7 +2398,7 @@ const DashboardHome: React.FC<DashboardHomeProps> = ({
                     grid: { display: false },
                     ticks: {
                       color: tickColor,
-                      font: { family: 'Plus Jakarta Sans', size: 11 },
+                      font: { family: 'Inter', size: 11 },
                     },
                     border: { display: false },
                   },
@@ -2396,7 +2430,7 @@ const DashboardHome: React.FC<DashboardHomeProps> = ({
       chartsRef.current.forEach((c) => c.destroy());
       chartsRef.current = [];
     };
-  }, [chartData]);
+  }, [chartData, pieData, chartView]);
 
   // ---------- Tab keyboard navigation ----------
   const handleTabKeyDown = (e: React.KeyboardEvent, idx: number) => {
@@ -2425,15 +2459,11 @@ const DashboardHome: React.FC<DashboardHomeProps> = ({
           <KpiCard
             label="Total Incidents"
             value={totalDisplay}
-            icon="clipboard-list"
-            iconBg="bg-gold-soft"
             trend={{ text: 'All time', tone: 'muted' }}
           />
           <KpiCard
             label="Active Incidents"
             value={activeDisplay}
-            icon="shield-alert"
-            iconBg="bg-forest-soft"
             trend={{
               text: activeIncidents > 0 ? 'Needs attention' : 'All clear',
               tone: activeIncidents > 0 ? 'gold' : 'forest',
@@ -2443,19 +2473,14 @@ const DashboardHome: React.FC<DashboardHomeProps> = ({
           <KpiCard
             label="Resolved Cases"
             value={resolvedDisplay}
-            icon="check-circle-2"
-            iconBg="bg-clay-soft"
             trend={{
               text: resolvedRate === null ? 'No cases yet' : `${resolvedRate}% rate`,
               tone: resolvedRate === null ? 'muted' : 'forest',
             }}
           />
-          {/* ✅ Active Responders — counts every managed user account, no "On duty" pill */}
           <KpiCard
             label="Active Responders"
             value={respondersDisplay}
-            icon="users"
-            iconBg="bg-gold-soft"
           />
         </div>
 
@@ -2637,108 +2662,144 @@ const DashboardHome: React.FC<DashboardHomeProps> = ({
           {/* RIGHT */}
           <aside className="analytics-col" aria-label="Analytics">
             <div className="glass-card card-pad">
-              {/* ✅ CHART HEADER: title + subtitle on the left, buttons on the right (same row) */}
+              {/* TITLE (left) + VIEW SWITCH (right, same row) */}
               <div className="chart-header">
-                {/* LEFT: title + subtitle */}
                 <div className="chart-header-text">
                   <h3 className="section-title">
-                    Incidents &amp;{' '}
-                    {chartFilter === 'daily'
-                      ? 'Daily'
-                      : chartFilter === 'weekly'
-                      ? 'Weekly'
-                      : 'Monthly'}{' '}
-                    Activity
+                    {chartView === 'pie'
+                      ? 'Incidents by Type'
+                      : 'Incidents Activity'}
                   </h3>
-                  <p className="section-sub">
-                    {chartFilter === 'daily'
-                      ? 'Reports logged over the past 7 days'
-                      : chartFilter === 'weekly'
-                      ? 'Reports logged over the past 12 weeks'
-                      : 'Reports logged per month'}
-                  </p>
                 </div>
 
-                {/* RIGHT: buttons, same row as the title */}
-                <div className="chart-header-actions">
-                  <div className="chart-cal-wrap" ref={calendarRef}>
-                    <button
-                      type="button"
-                      className={`feed-tab chart-cal-btn ${calendarOpen ? 'on' : ''}`}
-                      aria-label={`Select date. Showing ${rangeLabel}`}
-                      aria-pressed={calendarOpen}
-                      onClick={() => {
-                        setCalendarOpen(true);
-                        const el = dateInputRef.current;
-                        if (!el) return;
-                        el.focus();
-                        try {
-                          el.showPicker();
-                        } catch {
-                          /* focus fallback */
-                        }
-                      }}
-                    >
-                      <i data-lucide="calendar" style={{ width: 14, height: 14 }} />
-                      <span>{rangeLabel}</span>
-                    </button>
+                <div
+                  className="chart-header-actions chart-view-switch"
+                  role="tablist"
+                  aria-label="Chart type"
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={chartView === 'pie'}
+                    className={`feed-tab ${chartView === 'pie' ? 'on' : ''}`}
+                    onClick={() => setChartView('pie')}
+                  >
+                    <i data-lucide="pie-chart" style={{ width: 14, height: 14, marginRight: 6 }} />
+                    Pie Chart
+                  </button>
+                  <button
+                    type="button"
+                    role="tab"
+                    aria-selected={chartView === 'line'}
+                    aria-label="Multi-Series Line Chart"
+                    title="Multi-Series Line Chart"
+                    className={`feed-tab ${chartView === 'line' ? 'on' : ''}`}
+                    onClick={() => setChartView('line')}
+                  >
+                    <i data-lucide="line-chart" style={{ width: 14, height: 14, marginRight: 6 }} />
+                    Line Chart
+                  </button>
+                </div>
+              </div>
 
-                    <input
-                      ref={dateInputRef}
-                      type="date"
-                      className="chart-cal-input"
-                      value={toInputValue(selectedDate)}
-                      onChange={handleDateSelect}
-                      onBlur={() => setCalendarOpen(false)}
-                      tabIndex={-1}
-                      aria-label="Select date"
-                    />
+              {/* DATE RANGE + Daily / Monthly (both views) */}
+              <div className="chart-header-actions chart-period-row">
+                <div className="chart-cal-wrap" ref={calendarRef}>
+                  <button
+                    type="button"
+                    className={`feed-tab chart-cal-btn ${calendarOpen ? 'on' : ''}`}
+                    aria-label={`Select date. Showing ${rangeLabel}`}
+                    aria-pressed={calendarOpen}
+                    onClick={() => {
+                      setCalendarOpen(true);
+                      const el = dateInputRef.current;
+                      if (!el) return;
+                      el.focus();
+                      try {
+                        el.showPicker();
+                      } catch {
+                        /* focus fallback */
+                      }
+                    }}
+                  >
+                    <i data-lucide="calendar" style={{ width: 14, height: 14 }} />
+                    <span>{rangeLabel}</span>
+                  </button>
+
+                  <input
+                    ref={dateInputRef}
+                    type="date"
+                    className="chart-cal-input"
+                    value={toInputValue(selectedDate)}
+                    onChange={handleDateSelect}
+                    onBlur={() => setCalendarOpen(false)}
+                    tabIndex={-1}
+                    aria-label="Select date"
+                  />
+                </div>
+
+                {(['daily', 'monthly'] as const).map((f) => (
+                  <button
+                    key={f}
+                    type="button"
+                    className={`feed-tab ${chartFilter === f ? 'on' : ''}`}
+                    onClick={() => setChartFilter(f)}
+                  >
+                    {f.charAt(0).toUpperCase() + f.slice(1)}
+                  </button>
+                ))}
+              </div>
+
+              {/* LINE-ONLY: Reported / Resolved totals */}
+              {chartView === 'line' && (
+                <div className="chart-stats">
+                  <div className="chart-stat">
+                    <span className="chart-stat-dot reported" />
+                    <span className="chart-stat-label">Reported</span>
+                    <span className="chart-stat-value">{chartData.reportedTotal}</span>
                   </div>
-
-                  <button
-                    type="button"
-                    className={`feed-tab ${chartFilter === 'daily' ? 'on' : ''}`}
-                    onClick={() => setChartFilter('daily')}
-                  >
-                    Daily
-                  </button>
-                  <button
-                    type="button"
-                    className={`feed-tab ${chartFilter === 'weekly' ? 'on' : ''}`}
-                    onClick={() => setChartFilter('weekly')}
-                  >
-                    Weekly
-                  </button>
-                  <button
-                    type="button"
-                    className={`feed-tab ${chartFilter === 'monthly' ? 'on' : ''}`}
-                    onClick={() => setChartFilter('monthly')}
-                  >
-                    Monthly
-                  </button>
+                  <div className="chart-stat">
+                    <span className="chart-stat-dot resolved" />
+                    <span className="chart-stat-label">Resolved</span>
+                    <span className="chart-stat-value">{chartData.resolvedTotal}</span>
+                  </div>
                 </div>
-              </div>
+              )}
 
-              <div className="chart-stats">
-                <div className="chart-stat">
-                  <span className="chart-stat-dot reported" />
-                  <span className="chart-stat-label">Reported</span>
-                  <span className="chart-stat-value">{chartData.reportedTotal}</span>
-                </div>
-                <div className="chart-stat">
-                  <span className="chart-stat-dot resolved" />
-                  <span className="chart-stat-label">Resolved</span>
-                  <span className="chart-stat-value">{chartData.resolvedTotal}</span>
-                </div>
-              </div>
-
-              <div className="chart-box">
-                <canvas
-                  ref={weeklyChartRef}
-                  id="weeklyChart"
-                  aria-label={`Incidents reported and resolved`}
-                  role="img"
-                />
+              {/* CHART AREA */}
+              <div className={`chart-box ${chartView === 'pie' ? 'chart-box-pie' : ''}`}>
+                {chartView === 'pie' ? (
+                  pieData.total === 0 ? (
+                    <div className="pie-empty">No incidents in this date range.</div>
+                  ) : (
+                    <div className="pie-layout">
+                      <div className="pie-canvas-wrap">
+                        <canvas
+                          ref={pieCanvasRef}
+                          id="pieChart"
+                          aria-label="Incidents by type"
+                          role="img"
+                        />
+                      </div>
+                      <ul className="pie-legend">
+                        {pieData.rows.map((r) => (
+                          <li key={r.key} className="pie-legend-row">
+                            <span className="pie-legend-dot" style={{ background: r.color }} />
+                            <span className="pie-legend-label">{r.key}</span>
+                            <span className="pie-legend-value">{r.value}</span>
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  )
+                ) : (
+                  <canvas
+                    ref={weeklyChartRef}
+                    id="weeklyChart"
+                    aria-label="Incidents reported and resolved"
+                    role="img"
+                  />
+                )}
               </div>
             </div>
           </aside>

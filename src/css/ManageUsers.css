@@ -2289,7 +2289,9 @@
     box-shadow: 0 6px 20px rgba(11, 26, 62, 0.4);
   }
   
-  .stat-card { border-left: 3px solid var(--accent); }
+  /* CHANGED: Sky blue to Navy blue */
+  .stat-card { border-left: 3px solid var(--navy); }
+  
   .stat-icon.users-icon  { background: var(--navy); }
   .stat-icon.active-icon { background: var(--accent); }
   .stat-number.active-count { color: var(--accent); }
@@ -2303,12 +2305,15 @@
     background: var(--navy);
     box-shadow: 0 2px 8px rgba(11, 26, 62, 0.25);
   }
-  .status-dot.active-dot { background: var(--accent); }
+  
+  /* CHANGED: Sky blue to Navy blue */
+  .status-dot.active-dot { background: var(--navy); }
   
   .users-table th {
     background: linear-gradient(90deg, var(--navy), var(--navy-2));
     color: rgba(255, 255, 255, 0.82);
-    border-bottom: 2px solid var(--accent);
+    /* CHANGED: Sky blue to Navy blue */
+    border-bottom: 2px solid var(--navy);
   }
   
   .status-badge.active { background: #E1E9FD !important; color: #1E3FA8 !important; }
@@ -2631,7 +2636,8 @@
   .users-table th {
     background: var(--navy);
     color: rgba(255, 255, 255, 0.85);
-    border-bottom: 2px solid var(--accent);
+    /* CHANGED: Sky blue to Navy blue */
+    border-bottom: 2px solid var(--navy);
   }
   
   .modal-header {

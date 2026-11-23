@@ -1,13 +1,12 @@
 /* ============================================================
    Dashboard.css
    Complete responsive stylesheet: tokens, layout, feed,
-   analytics, tables, skeletons, toasts, KPI cards, and
-   responsive fixes. Stretches to full width on big screens / TVs.
+   analytics, tables, skeletons, toasts, KPI cards, pie chart,
+   and responsive fixes. Stretches to full width on big screens / TVs.
    ============================================================ */
 
 /* ----- Design tokens ----- */
 :root {
-  /* Brand navy (matches the header) */
   --navy: #0b1a3e;
   --navy-2: #12265a;
   --navy-3: #1b3475;
@@ -15,9 +14,9 @@
   --accent-bright: #6f9bff;
   --mint: #5eead4;
 
-  --forest: #0f1f4a;          /* primary (navy) */
+  --forest: #0f1f4a;
   --forest-soft: #e3e9f7;
-  --clay: #3b6df0;            /* accent (blue) */
+  --clay: #3b6df0;
   --clay-soft: #e1e9fd;
   --gold: #b7862a;
   --gold-soft: #f8efd9;
@@ -43,10 +42,9 @@
   --transition-fast: 140ms ease;
   --transition-med: 260ms ease;
 
-  /* Responsive tokens */
   --navbar-h: 72px;
   --gutter: clamp(0.75rem, 1.4vw, 2rem);
-  --max-content: 100%; /* no width cap: fills the whole screen */
+  --max-content: 100%;
 }
 
 /* ============================================================
@@ -60,7 +58,7 @@
 
 html, body {
   max-width: 100%;
-  overflow: hidden; /* Prevent body scrolling entirely */
+  overflow: hidden;
   height: 100%;
 }
 
@@ -70,11 +68,10 @@ html, body, #root {
   background: var(--bg);
 }
 
-/* ----- .dashboard ----- */
 .dashboard {
   position: absolute;
-  top: var(--rops-header-h, 64px);       /* exactly under the top bar */
-  left: var(--rops-sidebar-w, 200px);    /* exactly beside the sidebar */
+  top: var(--rops-header-h, 64px);
+  left: var(--rops-sidebar-w, 200px);
   right: 0;
   bottom: 0;
   width: auto;
@@ -86,26 +83,24 @@ html, body, #root {
   display: flex;
   flex-direction: column;
   z-index: 1;
-  transition: left 0.25s ease;           /* follows the sidebar collapse */
+  transition: left 0.25s ease;
 }
 
-/* ----- .dashboard-scroll (Main Grid) ----- */
 .dashboard-scroll {
   flex: 1 1 auto;
   width: 100%;
   max-width: none;
   margin: 0;
   min-height: 0;
-  overflow: hidden; /* Stop overall page scrolling */
+  overflow: hidden;
   padding: var(--gutter);
   padding-top: 0.5rem;
   background: var(--bg);
   font-family: var(--font-body);
   color: var(--ink);
 
-  /* Grid Layout */
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr); /* KPI row is auto, rest is 1fr */
+  grid-template-rows: auto minmax(0, 1fr);
   gap: var(--gutter);
 }
 
@@ -132,14 +127,13 @@ html, body, #root {
   gap: clamp(0.75rem, 1vw, 1rem);
 }
 
-/* Auto-fit KPI */
 .grid-kpi {
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
   flex-shrink: 0;
 }
 
 /* ============================================================
-   KPI CARDS (Compact & Centered)
+   KPI CARDS
    ============================================================ */
 .kpi-card {
   padding: 0.8rem 1rem;
@@ -154,12 +148,14 @@ html, body, #root {
 .kpi-top {
   display: flex;
   align-items: flex-start;
-  justify-content: space-between;
+  justify-content: center;
   gap: 8px;
   min-width: 0;
 }
 
 .kpi-label {
+  width: 100%;
+  text-align: center;
   font-size: 12px;
   font-weight: 600;
   color: var(--ink-soft);
@@ -169,28 +165,11 @@ html, body, #root {
   white-space: nowrap;
 }
 
-.kpi-icon {
-  width: 30px;
-  height: 30px;
-  border-radius: 8px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--forest);
-  flex-shrink: 0;
-}
-
-.kpi-icon i {
-  width: 16px !important;
-  height: 16px !important;
-}
-
-/* --- Centered Bottom Section --- */
 .kpi-bottom {
   display: flex;
   align-items: center;
-  justify-content: center; /* Horizontally center the number */
-  position: relative;      /* Allows the trend pill to float without pushing the number */
+  justify-content: center;
+  position: relative;
   width: 100%;
   min-width: 0;
   padding-bottom: 0.25rem;
@@ -198,7 +177,7 @@ html, body, #root {
 
 .kpi-value {
   font-family: var(--font-display);
-  font-size: 2rem;         /* Scaled down to a balanced size */
+  font-size: 2rem;
   font-weight: 700;
   line-height: 1;
   color: var(--ink);
@@ -214,7 +193,7 @@ html, body, #root {
 .trend-pill {
   position: absolute;
   right: 0;
-  bottom: 4px;            /* Anchors the pill to the right corner */
+  bottom: 4px;
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -327,7 +306,7 @@ html, body, #root {
 }
 
 /* ============================================================
-   FEED LAYOUT (Main Content Area)
+   FEED LAYOUT
    ============================================================ */
 .feed-layout {
   display: grid;
@@ -336,7 +315,7 @@ html, body, #root {
   align-items: stretch;
   width: 100%;
   min-width: 0;
-  min-height: 0; /* Crucial for grid scroll */
+  min-height: 0;
   overflow: hidden;
 }
 
@@ -346,7 +325,7 @@ html, body, #root {
   flex-direction: column;
   gap: clamp(0.85rem, 1.1vw, 1.1rem);
   min-width: 0;
-  min-height: 0; /* Crucial */
+  min-height: 0;
   max-height: 100%;
 }
 
@@ -356,16 +335,14 @@ html, body, #root {
   max-width: 100%;
 }
 
-/* The feed column */
 .feed-col {
   overflow: hidden;
 }
 
-/* The scrollable wrapper around .feed-list */
 .feed-scroll {
   flex: 1 1 auto;
   min-height: 0;
-  overflow-y: auto; /* Scroll only here */
+  overflow-y: auto;
   overflow-x: hidden;
   -webkit-overflow-scrolling: touch;
   padding-right: 4px;
@@ -373,24 +350,14 @@ html, body, #root {
   scrollbar-color: var(--line) transparent;
 }
 
-.feed-scroll::-webkit-scrollbar {
-  width: 8px;
-}
-
-.feed-scroll::-webkit-scrollbar-track {
-  background: transparent;
-}
-
+.feed-scroll::-webkit-scrollbar { width: 8px; }
+.feed-scroll::-webkit-scrollbar-track { background: transparent; }
 .feed-scroll::-webkit-scrollbar-thumb {
   background: var(--line);
   border-radius: 999px;
 }
+.feed-scroll::-webkit-scrollbar-thumb:hover { background: #c3cbe0; }
 
-.feed-scroll::-webkit-scrollbar-thumb:hover {
-  background: #c3cbe0;
-}
-
-/* Analytics column */
 .analytics-col {
   overflow: hidden;
 }
@@ -400,12 +367,9 @@ html, body, #root {
   display: flex;
   flex-direction: column;
   min-height: 0;
-  overflow: hidden;   /* FIX: card never lets content spill out */
+  overflow: hidden;
 }
 
-/* Ensure the chart fills the remaining space in the card.
-   FIX: lower min-height + hidden overflow so it can shrink
-   instead of being clipped when the header grows. */
 .analytics-col > .glass-card .chart-box {
   flex: 1 1 auto;
   min-height: 140px;
@@ -414,8 +378,6 @@ html, body, #root {
   overflow: hidden;
 }
 
-/* FIX: the canvas is absolutely positioned so it fills the box
-   instead of forcing the box (and the card) taller. */
 .analytics-col > .glass-card .chart-box canvas {
   position: absolute;
   top: 10px;
@@ -644,9 +606,7 @@ html, body, #root {
   flex-wrap: wrap;
 }
 
-.request-actions .btn {
-  flex: 1 1 120px;
-}
+.request-actions .btn { flex: 1 1 120px; }
 
 /* ============================================================
    CHARTS
@@ -654,7 +614,6 @@ html, body, #root {
 .chart-box {
   position: relative;
   width: 100%;
-  /* Height managed by flex */
   min-width: 0;
   min-height: 160px;
 }
@@ -706,21 +665,19 @@ html, body, #root {
 
 /* ============================================================
    CHART CARD HEADER
-   FIX: wraps instead of squeezing the title into a thin column
-   when the date label gets wide (e.g. Monthly range).
    ============================================================ */
 .chart-header {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  flex-wrap: wrap;              /* was nowrap: buttons can drop below the title */
+  flex-wrap: wrap;
   gap: 10px 12px;
   margin-bottom: 0.75rem;
   min-width: 0;
 }
 
 .chart-header-text {
-  flex: 1 1 260px;              /* title keeps a sane minimum width */
+  flex: 1 1 260px;
   min-width: 0;
 }
 
@@ -736,9 +693,7 @@ html, body, #root {
   min-width: 0;
 }
 
-.chart-header-actions .feed-tab {
-  padding: 7px 14px;
-}
+.chart-header-actions .feed-tab { padding: 7px 14px; }
 
 .chart-cal-wrap { position: relative; }
 
@@ -749,11 +704,8 @@ html, body, #root {
   font-variant-numeric: tabular-nums;
 }
 
-.chart-cal-btn i {
-  flex-shrink: 0;
-}
+.chart-cal-btn i { flex-shrink: 0; }
 
-/* hidden native date input that powers the Calendar button */
 .chart-cal-input {
   position: absolute;
   left: 0;
@@ -976,9 +928,7 @@ html, body, #root {
   vertical-align: middle;
 }
 
-.data-table tbody tr:hover {
-  background: #f5f7fc;
-}
+.data-table tbody tr:hover { background: #f5f7fc; }
 
 .avatar {
   width: 32px;
@@ -1058,7 +1008,6 @@ html, body, #root {
   height: clamp(200px, 26vh, 260px);
 }
 
-/* Donut + legend layout */
 .donut-layout {
   display: grid;
   grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr);
@@ -1126,15 +1075,11 @@ html, body, #root {
 
 /* --- Large desktop (≥1600px) --- */
 @media (min-width: 1600px) {
-  :root {
-    --gutter: 1.75rem;
-  }
+  :root { --gutter: 1.75rem; }
 
   .kpi-value { font-size: 2.4rem; }
   .kpi-card { min-height: 110px; }
   .kpi-label { font-size: 12.5px; }
-  .kpi-icon { width: 36px; height: 36px; }
-  .kpi-icon i { width: 18px !important; height: 18px !important; }
   .trend-pill { font-size: 11px; bottom: 6px; }
 
   .feed-avatar { width: 44px; height: 44px; }
@@ -1149,6 +1094,8 @@ html, body, #root {
   .section-sub { font-size: 12.5px; }
   .chart-stat { font-size: 13px; }
   .chart-stat-value { font-size: 1.25rem; }
+
+  .pie-legend-row { font-size: 15px; }
 }
 
 /* --- Extra large / TV / 2K+ (≥2200px) --- */
@@ -1165,8 +1112,6 @@ html, body, #root {
   .kpi-card { min-height: 130px; padding: 1.1rem 1.4rem; }
   .kpi-value { font-size: 3rem; }
   .kpi-label { font-size: 15px; }
-  .kpi-icon { width: 46px; height: 46px; }
-  .kpi-icon i { width: 22px !important; height: 22px !important; }
   .trend-pill { font-size: 12.5px; padding: 4px 12px; bottom: 10px; right: 0; }
 
   .feed-avatar { width: 52px; height: 52px; font-size: 14px; }
@@ -1183,6 +1128,8 @@ html, body, #root {
   .chart-stat { font-size: 15px; }
   .chart-stat-value { font-size: 1.5rem; }
   .btn { font-size: 14px; padding: 11px 20px; }
+
+  .pie-legend-row { font-size: 18px; }
 }
 
 /* --- Small desktop / large tablet (≤1400px) --- */
@@ -1194,12 +1141,10 @@ html, body, #root {
 
 /* --- Tablet Landscape / Small Desktop (≤1100px) --- */
 @media (max-width: 1100px) {
-  html, body {
-    overflow: auto; /* Allow scrolling */
-  }
+  html, body { overflow: auto; }
 
   .dashboard {
-    position: relative; /* Switch back to relative for mobile scroll */
+    position: relative;
     top: 0;
     left: 0;
     height: auto;
@@ -1228,7 +1173,7 @@ html, body, #root {
   }
 
   .feed-scroll {
-    max-height: 500px; /* Limit feed height */
+    max-height: 500px;
     overflow-y: auto;
   }
 
@@ -1243,16 +1188,12 @@ html, body, #root {
     height: auto;
   }
 
-  .analytics-col > .glass-card .chart-box {
-    height: 300px;
-  }
+  .analytics-col > .glass-card .chart-box { height: 300px; }
 }
 
 /* --- Small tablet / large phone (≤768px) --- */
 @media (max-width: 768px) {
-  :root {
-    --navbar-h: 64px;
-  }
+  :root { --navbar-h: 64px; }
 
   .section-head {
     flex-direction: column;
@@ -1264,20 +1205,13 @@ html, body, #root {
     width: 100%;
   }
 
-  .feed-post-head {
-    flex-wrap: wrap;
-  }
-
-  .feed-tag {
-    margin-left: auto;
-  }
+  .feed-post-head { flex-wrap: wrap; }
+  .feed-tag { margin-left: auto; }
 }
 
 /* --- Phone (≤576px) --- */
 @media (max-width: 576px) {
-  :root {
-    --gutter: 0.85rem;
-  }
+  :root { --gutter: 0.85rem; }
 
   .dashboard-scroll {
     padding: var(--gutter);
@@ -1289,9 +1223,7 @@ html, body, #root {
     flex-wrap: wrap;
   }
 
-  .feed-composer .btn {
-    padding: 9px 12px;
-  }
+  .feed-composer .btn { padding: 9px 12px; }
 
   .feed-composer .feed-input {
     flex-basis: 100%;
@@ -1303,9 +1235,7 @@ html, body, #root {
     align-items: flex-start;
   }
 
-  .today-value {
-    font-size: 2rem;
-  }
+  .today-value { font-size: 2rem; }
 
   .analytics-col > .glass-card .chart-box {
     height: 250px;
@@ -1321,9 +1251,7 @@ html, body, #root {
     width: 100%;
     max-width: 240px;
   }
-  .donut-legend {
-    width: 100%;
-  }
+  .donut-legend { width: 100%; }
 
   .feed-foot button {
     min-width: 0;
@@ -1332,18 +1260,23 @@ html, body, #root {
   }
 
   .data-table th,
-  .data-table td {
-    padding: 10px 10px;
-  }
+  .data-table td { padding: 10px 10px; }
 
   .kpi-value { font-size: 1.8rem; }
+
+  /* pie: chart on top, legend below */
+  .pie-layout {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 1fr) auto;
+    gap: 0.5rem;
+  }
+  .pie-legend { grid-template-columns: 1fr 1fr; gap: 8px 14px; }
+  .pie-legend-row { font-size: 12px; }
 }
 
 /* --- Very small phone (≤380px) --- */
 @media (max-width: 380px) {
-  :root {
-    --gutter: 0.65rem;
-  }
+  :root { --gutter: 0.65rem; }
 
   .dashboard-scroll {
     padding: var(--gutter);
@@ -1351,18 +1284,14 @@ html, body, #root {
   }
 
   .card-pad,
-  .kpi-card {
-    padding: 0.65rem 0.75rem;
-  }
+  .kpi-card { padding: 0.65rem 0.75rem; }
 
   .feed-tab {
     padding: 6px 12px;
     font-size: 11px;
   }
 
-  .feed-foot button {
-    font-size: 10px;
-  }
+  .feed-foot button { font-size: 10px; }
 
   .donut-legend-row {
     font-size: 11px;
@@ -1379,7 +1308,7 @@ html, body, #root {
    NAVY THEME — matches the header
    ============================================================ */
 
-/* KPI cards: crisp white with a navy accent edge */
+/* KPI cards: crisp white with a black accent edge */
 .kpi-card {
   position: relative;
   overflow: hidden;
@@ -1393,10 +1322,16 @@ html, body, #root {
   bottom: 14%;
   width: 4px;
   border-radius: 0 4px 4px 0;
-  background: linear-gradient(180deg, var(--accent), var(--navy-2));
+  background: #000;
 }
-.kpi-label { color: var(--ink-soft); }
-.kpi-value { color: var(--navy); }
+
+/* KPI text: all black */
+.kpi-card .kpi-label,
+.kpi-card .kpi-value,
+.kpi-card .trend-pill,
+.kpi-card .trend-pill.muted {
+  color: #000;
+}
 
 /* Filter tabs & primary buttons use navy */
 .feed-tab.on,
@@ -1447,8 +1382,7 @@ html, body, #root {
 .chart-stat-dot.reported { background: var(--chart-reported); }
 .chart-stat-dot.resolved { background: var(--chart-resolved); }
 
-/* Chart sits in a subtle inset panel
-   (padding removed: the canvas is absolutely positioned now) */
+/* Chart sits in a subtle inset panel */
 .analytics-col > .glass-card .chart-box {
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid rgba(255, 255, 255, 0.06);
@@ -1461,3 +1395,264 @@ html, body, #root {
 /* Scrollbar */
 .feed-scroll::-webkit-scrollbar-thumb { background: #cdd4e6; }
 .feed-scroll::-webkit-scrollbar-thumb:hover { background: #b3bdd8; }
+
+/* ============================================================
+   PIE CHART + CHART VIEW SWITCH
+   ============================================================ */
+.chart-view-switch { margin-bottom: 0.75rem; }
+.chart-period-row  { margin-bottom: 0.5rem; }
+.chart-view-switch .feed-tab {
+  display: inline-flex;
+  align-items: center;
+}
+
+.pie-layout {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  gap: 1rem;
+  align-items: center;
+  padding: 12px 16px;
+}
+
+.pie-canvas-wrap {
+  position: relative;
+  height: 100%;
+  min-height: 0;
+  min-width: 0;
+}
+
+.pie-legend {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 14px;
+  min-width: 0;
+}
+
+.pie-legend-row {
+  display: grid;
+  grid-template-columns: 16px 1fr auto;
+  align-items: center;
+  gap: 12px;
+  color: #fff;
+  font-size: 14px;
+}
+
+.pie-legend-dot {
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.pie-legend-label { color: rgba(255, 255, 255, 0.9); font-weight: 500; }
+.pie-legend-value { font-weight: 700; font-variant-numeric: tabular-nums; }
+
+.pie-empty {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: rgba(255, 255, 255, 0.6);
+  font-size: 13px;
+}
+
+/* ============================================================
+   CHART HEADER: view switch sits on the title row + bigger pie
+   ============================================================ */
+.chart-header .chart-view-switch { margin: 0; flex: 0 0 auto; }
+.chart-period-row { margin-bottom: 0.75rem; }
+
+/* Pie: fills the whole chart area (tweak min-height to resize) */
+.analytics-col > .glass-card .chart-box.chart-box-pie { min-height: 260px; }
+
+.pie-layout {
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  padding: 6px 12px;
+  gap: 1.25rem;
+}
+
+.pie-legend { gap: 16px; }
+.pie-legend-row { font-size: 15px; }
+.pie-legend-dot { width: 16px; height: 16px; }
+
+@media (max-width: 576px) {
+  .pie-layout {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 1fr) auto;
+    gap: 0.5rem;
+  }
+  .pie-legend { grid-template-columns: 1fr 1fr; gap: 8px 14px; }
+  .pie-legend-row { font-size: 12px; }
+  .chart-header .chart-view-switch { flex: 1 1 100%; }
+}
+
+/* ============================================================
+   VIEW SWITCH BUTTONS — pill style (filled blue = active,
+   white outline = inactive), on the same row as the title
+   ============================================================ */
+.chart-header { align-items: center; flex-wrap: wrap; gap: 12px 16px; }
+.chart-header .chart-header-text { flex: 1 1 180px; }
+.chart-header .section-title { font-size: clamp(1.15rem, 1.5vw, 1.5rem); line-height: 1.15; }
+
+.analytics-col .chart-view-switch { gap: 10px; flex-wrap: wrap; }
+
+.analytics-col .chart-view-switch .feed-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 11px 20px;
+  font-size: 14px;
+  font-weight: 600;
+  border-radius: 999px;
+  background: transparent;
+  border: 1.5px solid rgba(255, 255, 255, 0.85);
+  color: #fff;
+  box-shadow: none;
+}
+.analytics-col .chart-view-switch .feed-tab i { margin: 0 !important; width: 16px !important; height: 16px !important; }
+
+.analytics-col .chart-view-switch .feed-tab:hover {
+  background: rgba(255, 255, 255, 0.1);
+  border-color: #fff;
+  color: #fff;
+}
+
+.analytics-col .chart-view-switch .feed-tab.on,
+.analytics-col .chart-view-switch .feed-tab.on:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #fff;
+  box-shadow: none;
+}
+
+/* ============================================================
+   KEEP TITLE + VIEW BUTTONS ON ONE ROW (compact pills)
+   ============================================================ */
+.chart-header { flex-wrap: nowrap; }
+.chart-header .chart-header-text { flex: 1 1 0; min-width: 0; }
+.analytics-col .chart-view-switch { flex: 0 0 auto; flex-wrap: nowrap; gap: 8px; }
+
+.analytics-col .chart-view-switch .feed-tab {
+  padding: 9px 16px;
+  font-size: 13px;
+  gap: 7px;
+}
+.analytics-col .chart-view-switch .feed-tab i { width: 15px !important; height: 15px !important; }
+
+@media (max-width: 576px) {
+  .chart-header { flex-wrap: wrap; }
+  .chart-header .chart-header-text { flex: 1 1 100%; }
+  .analytics-col .chart-view-switch { flex: 1 1 100%; }
+}
+
+/* ============================================================
+   RESPONSIVE TITLE + VIEW BUTTONS (scale up on big screens)
+   ============================================================ */
+.chart-header .section-title {
+  font-size: clamp(0.95rem, 1.05vw, 1.1rem);
+  white-space: nowrap;
+}
+.analytics-col .chart-view-switch .feed-tab {
+  font-size: clamp(11px, 0.9vw, 13px);
+  padding: clamp(7px, 0.7vw, 9px) clamp(11px, 1.1vw, 16px);
+}
+
+@media (min-width: 1600px) {
+  .chart-header .section-title { font-size: 1.3rem; }
+  .analytics-col .chart-view-switch { gap: 10px; }
+  .analytics-col .chart-view-switch .feed-tab { font-size: 15px; padding: 11px 22px; gap: 9px; }
+  .analytics-col .chart-view-switch .feed-tab i { width: 18px !important; height: 18px !important; }
+}
+
+@media (min-width: 2200px) {
+  .chart-header .section-title { font-size: 1.75rem; }
+  .analytics-col .chart-view-switch { gap: 14px; }
+  .analytics-col .chart-view-switch .feed-tab { font-size: 19px; padding: 14px 30px; gap: 12px; }
+  .analytics-col .chart-view-switch .feed-tab i { width: 22px !important; height: 22px !important; }
+}
+
+@media (max-width: 576px) {
+  .chart-header .section-title { white-space: normal; }
+  .analytics-col .chart-view-switch .feed-tab { flex: 1 1 0; justify-content: center; font-size: 12.5px; padding: 9px 12px; }
+}
+
+/* ============================================================
+   LIGHT ANALYTICS CARD (white background) + NAVY HOVER
+   ============================================================ */
+:root {
+  --chart-reported: #3b6df0;
+  --chart-resolved: #14b8a6;
+}
+
+.analytics-col > .glass-card {
+  background: #ffffff;
+  border-color: var(--line);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.02), 0 6px 18px rgba(11, 26, 62, 0.06);
+  color: var(--ink);
+}
+
+.analytics-col .section-title { color: var(--navy); }
+.analytics-col .section-sub   { color: var(--ink-soft); }
+
+/* inactive buttons: white with a light outline + navy text */
+.analytics-col .feed-tab {
+  background: #ffffff;
+  border-color: #c9d3ee;
+  color: var(--navy);
+}
+.analytics-col .chart-view-switch .feed-tab {
+  background: #ffffff;
+  border: 1.5px solid #c9d3ee;
+  color: var(--navy);
+}
+
+/* active buttons: solid blue, no glow */
+.analytics-col .feed-tab.on,
+.analytics-col .feed-tab.on:hover {
+  box-shadow: none;
+}
+
+/* HOVER → navy (calendar, Daily, Monthly, Pie Chart, Line Chart) */
+.analytics-col .feed-tab:hover,
+.analytics-col .feed-tab.on:hover,
+.analytics-col .chart-view-switch .feed-tab:hover,
+.analytics-col .chart-view-switch .feed-tab.on:hover {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: #ffffff;
+}
+.analytics-col .feed-tab:focus-visible { outline-color: var(--accent); }
+
+/* totals under the buttons (line view) */
+.analytics-col .chart-stat-label { color: var(--ink-soft); }
+.analytics-col .chart-stat-value { color: var(--ink); }
+
+/* chart panel */
+.analytics-col > .glass-card .chart-box {
+  background: #f8faff;
+  border: 1px solid var(--line);
+}
+
+/* pie legend + empty text */
+.pie-legend-row { color: var(--ink); }
+.pie-legend-label { color: var(--ink); font-weight: 500; }
+.pie-legend-value { color: var(--ink); }
+.pie-empty { color: var(--ink-soft); }
+
+/* ============================================================
+   ACTIVE BUTTONS = NAVY (no sky blue)
+   ============================================================ */
+.analytics-col .feed-tab.on,
+.analytics-col .feed-tab.on:hover,
+.analytics-col .chart-view-switch .feed-tab.on,
+.analytics-col .chart-view-switch .feed-tab.on:hover {
+  background: var(--navy);
+  border-color: var(--navy);
+  color: #ffffff;
+  box-shadow: none;
+}

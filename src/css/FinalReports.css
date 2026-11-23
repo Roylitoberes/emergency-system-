@@ -1,5 +1,6 @@
 /* ============================================
    Final Reports — Full Page Form Design
+   Clean palette: navy · black · white
    ============================================ */
 
 /* --- Design tokens --- */
@@ -8,8 +9,9 @@
   /* Navy theme — matches the app header */
   --navy: #0B1A3E;
   --navy-2: #12265A;
-  --accent: #3B6DF0;
-  --accent-bright: #6F9BFF;
+  /* Changed accent from sky blue to navy */
+  --accent: #0B1A3E; 
+  --accent-bright: #12265A;
 
   --bg: #EEF1F8;
   --panel: #FFFFFF;
@@ -19,7 +21,8 @@
   --forest: #0F1F4A;
   --forest-deep: #0B1A3E;
   --forest-tint: #E3E9F7;
-  --clay: #3B6DF0;
+  /* Changed clay from sky blue to navy */
+  --clay: #0B1A3E; 
   --clay-soft: #E1E9FD;
   --gold: #B7862A;
   --gold-soft: #F8EFD9;
@@ -118,8 +121,8 @@ body,
 }
 
 .fr-search:focus-within {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(59, 109, 240, 0.16);
+  border-color: var(--navy);
+  box-shadow: 0 0 0 3px rgba(11, 26, 62, 0.16); /* Changed shadow to navy */
 }
 
 .fr-search input {
@@ -311,9 +314,6 @@ body,
 
 /* ---------- Table ---------- */
 .fr-list-items-full {
-  /* Fluid columns: they shrink to fit the space beside the sidebar,
-     so the table never needs a horizontal scrollbar.
-     First column is wider so the full report ID (FR-YYYYMMDD-XXXXXX) fits. */
   --fr-cols: minmax(170px, 1.1fr) minmax(110px, 0.8fr) minmax(150px, 2fr)
     minmax(130px, 1.1fr) minmax(130px, 1fr) minmax(130px, 1.1fr) 24px;
   flex: 1;
@@ -346,6 +346,7 @@ body,
   letter-spacing: 0.07em;
 }
 
+/* ---------- Rows: clean white, no per-type color ---------- */
 .fr-row {
   position: relative;
   min-height: 58px;
@@ -356,7 +357,12 @@ body,
   outline: none;
 }
 
-/* left accent bar on hover / focus */
+.fr-row:hover,
+.fr-row:focus-visible {
+  background: #F3F5FB;
+}
+
+/* navy accent bar — only on hover / focus */
 .fr-row::before {
   content: '';
   position: absolute;
@@ -364,14 +370,9 @@ body,
   top: 0;
   bottom: 0;
   width: 3px;
-  background: var(--accent);
+  background: var(--navy);
   opacity: 0;
   transition: opacity 0.15s ease;
-}
-
-.fr-row:hover,
-.fr-row:focus-visible {
-  background: #F5F7FC;
 }
 
 .fr-row:hover::before,
@@ -395,7 +396,7 @@ body,
 .fr-li-id {
   font-size: 12.5px;
   font-weight: 600;
-  color: var(--ink-soft);
+  color: var(--ink);
   font-family: 'Inter', sans-serif;
   letter-spacing: 0.02em;
   white-space: nowrap;
@@ -404,47 +405,35 @@ body,
   min-width: 0;
 }
 
+/* Status dot — always navy */
 .fr-dot {
   width: 8px;
   height: 8px;
   border-radius: 50%;
   flex-shrink: 0;
-  background: var(--line);
-}
-.fr-dot.status-pending,
-.fr-dot.status-review {
-  background: var(--gold);
-  box-shadow: 0 0 0 3px var(--gold-soft);
-}
-.fr-dot.status-incomplete {
-  background: var(--alert);
-  box-shadow: 0 0 0 3px var(--alert-soft);
-}
-.fr-dot.status-ready,
-.fr-dot.status-completed {
-  background: var(--forest);
+  background: var(--navy);
   box-shadow: 0 0 0 3px var(--forest-tint);
 }
 
-/* Incident type */
+/* Incident type — same navy-outline badge for every type */
 .fr-type-badge {
   display: inline-block;
   max-width: 100%;
   box-sizing: border-box;
   padding: 5px 12px;
   border-radius: 8px;
-  background: var(--bg);
-  border: 1px solid var(--line);
+  background: #ffffff;
+  border: 1px solid var(--navy);
   font-size: 13.5px;
   font-weight: 700;
-  color: var(--ink);
+  color: var(--navy);
   letter-spacing: -0.005em;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-/* Small colored dot before the type text */
+/* Small dot before the type text */
 .fr-type-badge::before {
   content: '';
   display: inline-block;
@@ -456,48 +445,10 @@ body,
   vertical-align: middle;
 }
 
-/* Incident type colors */
-.fr-type-badge.type-flood      { background: #E1EEFE; border-color: #A9CBF7; color: #1556B8; }
-.fr-type-badge.type-fire       { background: #FDE6E2; border-color: #F4B3AA; color: #C2271A; }
-.fr-type-badge.type-medical    { background: #DFF5E8; border-color: #A5DDBB; color: #137A43; }
-.fr-type-badge.type-earthquake { background: #F1E7DA; border-color: #D6BE9C; color: #7A4F1D; }
-.fr-type-badge.type-typhoon    { background: #E0F4F6; border-color: #A3D9DF; color: #0E7C8A; }
-.fr-type-badge.type-landslide  { background: #EFE9E4; border-color: #CDBDB0; color: #6B4A36; }
-.fr-type-badge.type-accident   { background: #FFF0D9; border-color: #F2CD8B; color: #B3690A; }
-.fr-type-badge.type-rescue     { background: #EDE6FB; border-color: #C8B6F0; color: #5B35B8; }
-.fr-type-badge.type-police     { background: #E4E8F7; border-color: #B4BEE6; color: #2B3F9E; }
-.fr-type-badge.type-unknown    { background: #EEF0F4; border-color: #D3D8E2; color: #66708A; }
-
-/* ---------- Row color by incident type ---------- */
-.fr-row {
-  background: var(--row-tint, var(--panel));
-}
-
-.fr-row:hover,
-.fr-row:focus-visible {
-  background: var(--row-hover, #F5F7FC);
-}
-
-/* Left bar always visible in the type color */
-.fr-row::before {
-  background: var(--row-bar, var(--accent));
-  opacity: 1;
-}
-
-.fr-row.type-flood      { --row-tint: #EEF5FF; --row-hover: #DCEBFF; --row-bar: #1556B8; }
-.fr-row.type-fire       { --row-tint: #FFF1EF; --row-hover: #FFE0DB; --row-bar: #C2271A; }
-.fr-row.type-medical    { --row-tint: #EDF9F2; --row-hover: #D9F1E3; --row-bar: #137A43; }
-.fr-row.type-earthquake { --row-tint: #F8F2EA; --row-hover: #EFE3D2; --row-bar: #7A4F1D; }
-.fr-row.type-typhoon    { --row-tint: #EBF8FA; --row-hover: #D6F0F3; --row-bar: #0E7C8A; }
-.fr-row.type-landslide  { --row-tint: #F6F2EF; --row-hover: #EBE2DB; --row-bar: #6B4A36; }
-.fr-row.type-accident   { --row-tint: #FFF7E8; --row-hover: #FFEBC9; --row-bar: #B3690A; }
-.fr-row.type-rescue     { --row-tint: #F4F0FD; --row-hover: #E8E0FA; --row-bar: #5B35B8; }
-.fr-row.type-police     { --row-tint: #F0F2FC; --row-hover: #E1E6F8; --row-bar: #2B3F9E; }
-.fr-row.type-unknown    { --row-tint: #F6F7FA; --row-hover: #EAECF2; --row-bar: #9AA3B8; }
-
 /* Location — single line with ellipsis */
 .fr-c-loc {
-  color: var(--ink-soft);
+  color: var(--ink);
+  opacity: 0.75;
   font-size: 13.5px;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -519,8 +470,8 @@ body,
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: var(--forest-tint);
-  color: var(--forest);
+  background: var(--navy);
+  color: #ffffff;
   font-size: 11.5px;
   font-weight: 800;
   letter-spacing: 0.02em;
@@ -529,6 +480,7 @@ body,
 .fr-resp-name {
   font-size: 13.5px;
   font-weight: 600;
+  color: #000000;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -537,13 +489,14 @@ body,
 
 .fr-c-date {
   font-size: 13px;
-  color: var(--ink-soft);
+  color: var(--ink);
+  opacity: 0.75;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
-/* Status pill — shrinks to its column, shows "…" if it runs out of room */
+/* Status pill — navy, shrinks to its column, shows "…" if it runs out of room */
 .fr-li-status {
   display: inline-block;
   max-width: 100%;
@@ -557,21 +510,8 @@ body,
   text-transform: uppercase;
   letter-spacing: 0.03em;
   white-space: nowrap;
-}
-
-.fr-li-status.pending,
-.fr-li-status.review {
-  background: var(--gold-soft);
-  color: var(--gold);
-}
-.fr-li-status.incomplete {
-  background: var(--alert-soft);
-  color: var(--alert);
-}
-.fr-li-status.ready,
-.fr-li-status.completed {
-  background: var(--forest-tint);
-  color: var(--forest);
+  background: var(--navy);
+  color: #ffffff;
 }
 
 /* Chevron */
@@ -586,7 +526,7 @@ body,
 .fr-row:hover .fr-c-go,
 .fr-row:focus-visible .fr-c-go {
   opacity: 1;
-  color: var(--forest);
+  color: var(--navy);
   transform: translateX(3px);
 }
 
@@ -693,8 +633,8 @@ body,
 }
 
 .fr-btn-secondary:hover {
-  border-color: var(--accent);
-  color: var(--accent);
+  border-color: var(--navy);
+  color: var(--navy);
 }
 
 /* Download / print buttons */
@@ -732,7 +672,7 @@ body,
   gap: 16px;
   padding: 20px 22px;
   background: linear-gradient(135deg, var(--navy) 0%, var(--navy-2) 100%);
-  border-bottom: 3px solid var(--accent);
+  border-bottom: 3px solid var(--navy); /* Changed border from sky blue to navy */
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
 }
@@ -776,7 +716,7 @@ body,
   color: var(--navy);
   background: var(--forest-tint);
   border-bottom: 1px solid var(--frd-line);
-  border-left: 4px solid var(--accent);
+  border-left: none; /* Removed the 4px navy left border */
 }
 
 /* Bordered cell grid (the gap shows the background as cell borders) */
@@ -975,7 +915,7 @@ body,
 @media print {
   @page {
     size: A4;
-    margin: 18mm 16mm;
+    margin: 0;
   }
 
   .rops-header,
@@ -1001,115 +941,8 @@ body,
     background: #fff !important;
   }
 
-  /* Document */
-  .frd-doc {
-    font-family: 'Inter', sans-serif !important;
-    color: #000 !important;
-    background: #fff !important;
-    box-shadow: none !important;
-    border-radius: 0 !important;
-    max-width: none;
-    margin: 0;
-    border: none;
-    overflow: visible;
-  }
-
-  /* Title block: plain, centered, black rule underneath */
-  .frd-title-bar {
-    background: #fff !important;
-    border-bottom: 2px solid #000 !important;
-    padding: 0 0 10px 0 !important;
-    margin-bottom: 12px;
-    justify-content: center;
-    text-align: center;
-  }
-  .frd-title-bar > div {
-    width: 100%;
-  }
-  .frd-org {
-    color: #000 !important;
-    font-size: 11pt;
-    font-weight: 400;
-    text-transform: uppercase;
-    letter-spacing: 0.04em;
-  }
-  .frd-title {
-    color: #000 !important;
-    font-size: 18pt;
-    font-weight: 700;
-    text-transform: uppercase;
-    letter-spacing: 0.03em;
-  }
-  .frd-tag {
+  .fr-report-full .frd-doc {
     display: none !important;
-  }
-
-  /* Sections */
-  .frd-section {
-    break-inside: avoid;
-    border: 1px solid #000 !important;
-    border-bottom: none !important;
-  }
-  .frd-section:last-of-type {
-    border-bottom: 1px solid #000 !important;
-  }
-  .frd-section-head {
-    background: #fff !important;
-    color: #000 !important;
-    border: none !important;
-    border-bottom: 1px solid #000 !important;
-    padding: 4px 8px !important;
-    font-size: 11pt;
-    font-weight: 700;
-    text-transform: uppercase;
-  }
-
-  /* Cell grid: thin black borders */
-  .frd-grid {
-    background: #000 !important;
-    gap: 1px;
-    grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr)) !important;
-  }
-  .frd-cell {
-    background: #fff !important;
-    padding: 4px 8px 6px !important;
-  }
-  .frd-label {
-    color: #000 !important;
-    font-size: 9.5pt;
-    font-weight: 700;
-  }
-  .frd-value {
-    color: #000 !important;
-    font-size: 11pt;
-    line-height: 1.4;
-  }
-  .frd-sign {
-    border-bottom: 1px solid #000 !important;
-    height: 30px;
-  }
-
-  /* Checkboxes: black outline, black check */
-  .frd-checks {
-    padding: 8px !important;
-    gap: 6px 24px;
-  }
-  .frd-check,
-  .frd-check.on {
-    color: #000 !important;
-    font-size: 11pt;
-    font-weight: 400;
-  }
-  .frd-check.on {
-    font-weight: 700;
-  }
-  .frd-box,
-  .frd-check.on .frd-box {
-    background: #fff !important;
-    border: 1.5px solid #000 !important;
-    color: #000 !important;
-    border-radius: 0;
-    font-weight: 700;
   }
 
   * {
@@ -1121,22 +954,18 @@ body,
 /* ============================================
    NEW TITLE LAYOUT
    ============================================ */
-
-/* Group holding the title */
 .fr-topbar-title-group {
   display: flex;
   flex-direction: column;
   justify-content: center;
 }
 
-/* Row holding the title */
 .fr-topbar-title-row {
   display: flex;
   align-items: center;
   gap: 14px;
 }
 
-/* Main Title (Final Reports) */
 .fr-topbar-title-row .fr-title-main {
   margin: 0;
   font-size: 20px;
@@ -1146,12 +975,9 @@ body,
   line-height: 1.2;
 }
 
-
 /* ============================================
    Calendar popover
    ============================================ */
-
-/* Let the popover escape the header (the table body scrolls on its own) */
 .fr-list-pane-full {
   overflow: visible;
 }
@@ -1249,7 +1075,7 @@ body,
   font-weight: 800;
 }
 .fr-cal-day.selected {
-  background: #0f6cbd;
+  background: var(--navy); /* Changed from sky blue to navy */
   color: #fff;
   font-weight: 700;
   border-color: #000;
@@ -1266,13 +1092,12 @@ body,
   border: none;
   font-family: inherit;
   font-size: 14px;
-  color: #0f6cbd;
+  color: var(--navy); /* Changed from sky blue to navy */
   cursor: pointer;
 }
 .fr-cal-foot button:hover {
   text-decoration: underline;
 }
-
 
 /* ============================================
    Toolbar: filter dropdown + search + date (one aligned row)
@@ -1317,8 +1142,8 @@ body,
 }
 
 .fr-select:focus {
-  border-color: var(--accent);
-  box-shadow: 0 0 0 3px rgba(59, 109, 240, 0.16);
+  border-color: var(--navy); /* Changed from sky blue to navy */
+  box-shadow: 0 0 0 3px rgba(11, 26, 62, 0.16); /* Changed to navy */
 }
 
 .fr-date-wrap {
@@ -1363,5 +1188,203 @@ body,
   .fr-toolbar .fr-search {
     flex: 1 1 200px;
     width: auto;
+  }
+}
+
+/* ============================================
+   Incident photos (attached by the responder)
+   ============================================ */
+.frd-photos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 14px 22px;
+  background: #fff;
+}
+
+.frd-photo {
+  display: block;
+  width: 240px;
+  height: 180px;
+  border: 1px solid var(--frd-line);
+  border-radius: 8px;
+  overflow: hidden;
+  background: var(--bg);
+}
+
+.frd-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+/* ============================================
+   PRINT-ONLY REPORT LAYOUT  (.frp-*)
+   ============================================ */
+.frp-doc {
+  display: none;
+}
+
+@media print {
+  .frp-doc {
+    display: flex !important;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 285mm;
+    padding: 14mm 14mm 10mm;
+    background: #fff !important;
+    color: #000 !important;
+    font-family: 'Inter', Arial, sans-serif;
+  }
+
+  .frp-title-block {
+    border-bottom: 2px solid #000;
+    padding-bottom: 8px;
+    margin-bottom: 10px;
+  }
+  .frp-org {
+    font-size: 9.5pt;
+    font-weight: 700;
+    letter-spacing: 0.02em;
+    margin-bottom: 6px;
+  }
+  .frp-title {
+    margin: 0;
+    font-size: 21pt;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.01em;
+    color: #000;
+  }
+  .frp-sub {
+    margin-top: 3px;
+    font-size: 8.5pt;
+    color: #444;
+    text-transform: uppercase;
+  }
+
+  .frp-section {
+    break-inside: avoid;
+    margin-bottom: 8px;
+  }
+  .frp-head {
+    margin: 0 0 4px;
+    padding: 0 0 2px;
+    font-size: 10.5pt;
+    font-weight: 800;
+    text-transform: uppercase;
+    color: #000;
+    border-bottom: 1.5px solid #000;
+  }
+
+  .frp-grid {
+    display: grid;
+    column-gap: 14px;
+    row-gap: 5px;
+  }
+  .frp-cell {
+    display: flex;
+    flex-direction: column;
+    gap: 1px;
+    min-width: 0;
+  }
+  .frp-label {
+    font-size: 7pt;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: #222;
+  }
+  .frp-value {
+    font-size: 10pt;
+    line-height: 1.3;
+    color: #000;
+    overflow-wrap: anywhere;
+  }
+  .frp-sign {
+    display: block;
+    height: 22px;
+    border-bottom: 1px solid #000;
+  }
+
+  /* Check-in row */
+  .frp-checkrow {
+    display: flex;
+    align-items: center;
+    gap: 22px;
+    margin: 2px 0 6px;
+  }
+  .frp-check {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 9pt;
+  }
+  .frp-box {
+    width: 11px;
+    height: 11px;
+    border: 1.2px solid #000;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 9px;
+    font-weight: 800;
+    line-height: 1;
+    color: #000;
+  }
+
+  /* Photo box */
+  .frp-photo-box {
+    border: 1px solid #777;
+    padding: 14px 18px;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+  .frp-photo-item {
+    display: flex;
+    align-items: center;
+    gap: 36px;
+    break-inside: avoid;
+  }
+  .frp-photo-item img {
+    width: 76px;
+    height: 100px;
+    object-fit: cover;
+    border: 1px solid #999;
+  }
+  .frp-photo-text {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    font-size: 8.5pt;
+  }
+  .frp-photo-text strong {
+    font-size: 9pt;
+    text-transform: uppercase;
+  }
+  .frp-photo-text em {
+    font-style: normal;
+    font-size: 7.5pt;
+    color: #555;
+  }
+
+  /* Footer pinned to the bottom of the page */
+  .frp-footer {
+    margin-top: auto;
+    padding-top: 6px;
+    border-top: 1px solid #777;
+    display: flex;
+    justify-content: space-between;
+    font-size: 6.5pt;
+    text-transform: uppercase;
+    color: #555;
+  }
+
+  .frp-doc * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
   }
 }

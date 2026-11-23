@@ -21,7 +21,7 @@ interface FinalReportsProps {
   setSelectedIncident?: (incident: Incident | null) => void;
 }
 
-interface ReportDetails {
+export interface ReportDetails {
   reportId: string;
   incidentEvent: string;
   incidentReportId: string;
@@ -72,6 +72,7 @@ interface ReportDetails {
   outcomeRemarks: string;
   submittedBy: string;
   submittedAt: string;
+  photoUrls: string[];
 }
 
 interface ReportCase {
@@ -516,6 +517,30 @@ const ResponderFinalReportForm: React.FC<{ d: ReportDetails }> = ({ d }) => {
         </div>
       </section>
 
+      {/* Photos the responder attached when sending the final report */}
+      <section className="frd-section">
+        <h5 className="frd-section-head">Incident photos</h5>
+        {d.photoUrls.length > 0 ? (
+          <div className="frd-photos">
+            {d.photoUrls.map((url, i) => (
+              <a
+                key={url}
+                href={url}
+                target="_blank"
+                rel="noreferrer"
+                className="frd-photo"
+              >
+                <img src={url} alt={`Incident photo ${i + 1}`} />
+              </a>
+            ))}
+          </div>
+        ) : (
+          <div className="frd-cell">
+            <span className="frd-value">No photos attached.</span>
+          </div>
+        )}
+      </section>
+
       <FormSection n={9} title="Submitted by" cols={3}>
         <FormCell label="Responder Name" value={d.submittedBy} />
         <div className="frd-cell">
@@ -524,6 +549,183 @@ const ResponderFinalReportForm: React.FC<{ d: ReportDetails }> = ({ d }) => {
         </div>
         <FormCell label="Date & Time Submitted" value={d.submittedAt} />
       </FormSection>
+    </div>
+  );
+};
+
+// ============================================================
+// Print-only layout (used when you click Download / Print).
+// Hidden on screen; the CSS shows it only in print / Save as PDF.
+// ============================================================
+const PrintCell: React.FC<{
+  label: string;
+  value?: string;
+  span?: number;
+}> = ({ label, value, span }) => (
+  <div
+    className="frp-cell"
+    style={span ? { gridColumn: `span ${span}` } : undefined}
+  >
+    <span className="frp-label">{label}</span>
+    <span className="frp-value">{dash(value)}</span>
+  </div>
+);
+
+const PrintSection: React.FC<{
+  n: number;
+  title: string;
+  cols?: number;
+  children: React.ReactNode;
+}> = ({ n, title, cols = 4, children }) => (
+  <section className="frp-section">
+    <h5 className="frp-head">
+      {n}. {title}
+    </h5>
+    <div
+      className="frp-grid"
+      style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}
+    >
+      {children}
+    </div>
+  </section>
+);
+
+const PrintBox: React.FC<{ checked: boolean; label: string }> = ({
+  checked,
+  label,
+}) => (
+  <span className="frp-check">
+    <span className="frp-box">{checked ? '✓' : ''}</span>
+    {label}
+  </span>
+);
+
+const PrintReport: React.FC<{ d: ReportDetails }> = ({ d }) => {
+  const otherChecked = sameText(d.checkInLocation, 'Other') || !!d.checkInOther;
+  const sex = [isMarked(d.male) && 'Male', isMarked(d.female) && 'Female']
+    .filter(Boolean)
+    .join(', ');
+
+  return (
+    <div className="frp-doc">
+      <header className="frp-title-block">
+        <div className="frp-org">NAGA READY | CDRRMO — NAGA CITY</div>
+        <h1 className="frp-title">Responder Final Report</h1>
+        <div className="frp-sub">EMERGENCY RESPONSE OPERATIONS RECORD</div>
+      </header>
+
+      <PrintSection n={1} title="Incident information">
+        <PrintCell
+          label={d.isLoRa ? 'Vehicle Name' : 'Incident / Event'}
+          value={d.incidentEvent}
+        />
+        <PrintCell label="Incident Report ID" value={d.incidentReportId} />
+        <PrintCell
+          label={d.isLoRa ? 'Vehicle Type' : 'Incident Type'}
+          value={d.incidentType}
+        />
+        <PrintCell label="Incident Date" value={d.incidentDate} />
+        <PrintCell
+          label="Incident Location"
+          value={d.incidentLocation}
+          span={4}
+        />
+      </PrintSection>
+
+      <PrintSection n={2} title="Responder information" cols={3}>
+        <PrintCell label="Responder / Team Leader" value={d.responderName} />
+        <PrintCell label="Agency / Office" value={d.agency} />
+        <PrintCell label="No. of Personnel" value={d.personnelCount} />
+        <PrintCell label="Contact Details" value={d.contactDetails} span={3} />
+      </PrintSection>
+
+      <section className="frp-section">
+        <h5 className="frp-head">3. Check-in &amp; resource details</h5>
+        <div className="frp-checkrow">
+          <span className="frp-label">CHECK-IN LOCATION</span>
+          {CHECK_IN_OPTIONS.map((o) => (
+            <PrintBox
+              key={o}
+              label={o}
+              checked={sameText(d.checkInLocation, o)}
+            />
+          ))}
+          <PrintBox
+            label={`Other: ${d.checkInOther || '________'}`}
+            checked={otherChecked}
+          />
+        </div>
+        <div
+          className="frp-grid"
+          style={{ gridTemplateColumns: 'repeat(6, 1fr)' }}
+        >
+          <PrintCell label="Resource" value={d.ciResource} />
+          <PrintCell label="Type" value={d.ciType} />
+          <PrintCell label="Resource / Unit" value={d.ciUnit} />
+          <PrintCell label="Leader" value={d.ciLeader} />
+          <PrintCell label="Contact" value={d.ciContact} />
+          <PrintCell label="Remarks" value={d.ciRemarks} />
+        </div>
+      </section>
+
+      <PrintSection n={4} title="Personnel & assignment" cols={3}>
+        <PrintCell label="Personnel" value={sex} />
+        <PrintCell label="Weight Range" value={d.weightRange} />
+        <PrintCell label="Incident Assignment" value={d.assignment} />
+        <PrintCell label="Manifest" value={d.manifest} />
+        <PrintCell label="Point of Origin" value={d.pointOfOrigin} />
+        <PrintCell label="Departure Time" value={d.departureTime} />
+        <PrintCell label="Arrival Time" value={d.arrivalTime} />
+        <PrintCell label="Completion Time" value={d.completionTime} />
+        <PrintCell label="Time Prepared" value={d.timePrepared} />
+      </PrintSection>
+
+      <PrintSection n={5} title="Final report & outcome">
+        <PrintCell label="Persons Affected" value={d.affected} />
+        <PrintCell label="Injured" value={d.injured} />
+        <PrintCell label="Rescued" value={d.rescued} />
+        <PrintCell label="Evacuated" value={d.evacuated} />
+        <PrintCell label="Final Outcome" value="RESOLVED" span={4} />
+      </PrintSection>
+
+      <section className="frp-section">
+        <h5 className="frp-head">6. Incident photos</h5>
+        <div className="frp-photo-box">
+          {d.photoUrls.length > 0 ? (
+            d.photoUrls.map((url, i) => (
+              <div className="frp-photo-item" key={url}>
+                <img src={url} alt={`Incident photo ${i + 1}`} />
+                <div className="frp-photo-text">
+                  <strong>
+                    INCIDENT EVIDENCE
+                    {d.photoUrls.length > 1 ? ` ${i + 1}` : ''}
+                  </strong>
+                  <span>Photo attached to the responder final report.</span>
+                  <em>Evidence image retained with the incident record.</em>
+                </div>
+              </div>
+            ))
+          ) : (
+            <div className="frp-photo-text">
+              <span>No photos attached.</span>
+            </div>
+          )}
+        </div>
+      </section>
+
+      <PrintSection n={7} title="Submitted by" cols={3}>
+        <PrintCell label="Responder Name" value={d.submittedBy} />
+        <div className="frp-cell">
+          <span className="frp-label">Signature</span>
+          <span className="frp-sign" />
+        </div>
+        <PrintCell label="Date & Time Submitted" value={d.submittedAt} />
+      </PrintSection>
+
+      <footer className="frp-footer">
+        <span>NAGA READY · CDRRMO RESPONSE DOCUMENT</span>
+        <span>CONFIDENTIAL OPERATIONAL RECORD</span>
+      </footer>
     </div>
   );
 };
@@ -763,6 +965,13 @@ const FinalReports: React.FC<FinalReportsProps> = () => {
               ),
               // Always the real submission date & time
               submittedAt: fmtDateTime(submittedDate),
+
+              // Photos the responder attached in the mobile app
+              photoUrls: Array.isArray(d.photoUrls)
+                ? d.photoUrls.filter(Boolean).map(String)
+                : d.photoUrl
+                ? [String(d.photoUrl)]
+                : [],
             };
 
             return {
@@ -1168,7 +1377,10 @@ const FinalReports: React.FC<FinalReportsProps> = () => {
 
       {selectedIncident ? (
         <div className="fr-report-full">
+          {/* On-screen form */}
           <ResponderFinalReportForm d={selectedIncident.details} />
+          {/* Print / PDF layout (hidden on screen) */}
+          <PrintReport d={selectedIncident.details} />
         </div>
       ) : (
         <div style={{ padding: 40, color: 'var(--ink-soft)' }}>
