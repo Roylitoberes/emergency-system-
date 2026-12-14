@@ -8,7 +8,7 @@ import {
 import { supabase } from '../supabase';
 import '../css/ManageUsers.css';
 
-const RESPONDER_ROLES = ['Responder', 'Admin', 'Driver', 'Communicator', 'Volunteer'];
+const RESPONDER_ROLES = ['Responder','Driver', 'Communicator', 'Volunteer'];
 const CAPABILITIES_OPTIONS = [
   'Standard First Aid', 'Basic Life Support', 'Advanced Life Support', 'Search and Rescue',
   'Medical Response', 'Emergency Transport', 'Fire Response', 'Firefighting', 'Water Rescue',

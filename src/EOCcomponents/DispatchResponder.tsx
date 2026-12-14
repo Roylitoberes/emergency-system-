@@ -315,6 +315,7 @@ const DispatchResponders: React.FC<DispatchRespondersProps> = ({
   const [busyResponderIds, setBusyResponderIds] = useState<Set<string>>(new Set());
   const [unitFilterMode, setUnitFilterMode] = useState<UnitFilterMode>('all');
   const [dispatchedIds, setDispatchedIds] = useState<Set<string>>(new Set());
+  const [showConfirm, setShowConfirm] = useState<boolean>(false); // confirmation popup
 
   // ============================================================
   // ✅ Live list of ACTIVE teams created in the Create Team page
@@ -608,9 +609,9 @@ const DispatchResponders: React.FC<DispatchRespondersProps> = ({
 
           setAllIncidents(incidents);
           setLoading(false);
-          if (incidents.length > 0 && !selectedIncident) {
-            setSelectedIncident(incidents[0].id);
-            setProgressStep(loadProgressFromStorage(incidents[0].id));
+          // Keep the current selection; only pick the newest if nothing is selected
+          if (incidents.length > 0) {
+            setSelectedIncident((prev) => prev || incidents[0].id);
           }
         },
         (error) => {
@@ -707,6 +708,7 @@ const DispatchResponders: React.FC<DispatchRespondersProps> = ({
       return;
     }
 
+    setShowConfirm(false);
     setIsDispatching(true);
     updateProgress(3);
 
@@ -1072,7 +1074,7 @@ const DispatchResponders: React.FC<DispatchRespondersProps> = ({
             {(availableUnits.length > 0 || isAlreadyDispatched) && (
               <button
                 className="dispatch-btn"
-                onClick={handleDispatchAndNotify}
+                onClick={() => setShowConfirm(true)}
                 disabled={isAlreadyDispatched || isDispatching || selectedUnitsData.length === 0}
                 style={{
                   opacity: !isAlreadyDispatched && (isDispatching || selectedUnitsData.length === 0) ? 0.6 : 1,
@@ -1091,6 +1093,56 @@ const DispatchResponders: React.FC<DispatchRespondersProps> = ({
               </button>
             )}
           </>
+        )}
+
+        {/* ✅ Confirmation popup before dispatching */}
+        {showConfirm && selectedIncidentData && (
+          <div
+            onClick={() => setShowConfirm(false)}
+            onKeyDown={(e) => e.key === 'Escape' && setShowConfirm(false)}
+            style={{
+              position: 'fixed', inset: 0, zIndex: 9999,
+              background: 'rgba(15, 27, 56, 0.6)',
+              display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '16px',
+            }}
+          >
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="confirm-dispatch-title"
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                background: '#FFFFFF', color: '#1F2937', borderRadius: '12px',
+                padding: '24px', width: '100%', maxWidth: '420px',
+              }}
+            >
+              <h3 id="confirm-dispatch-title" style={{ margin: '0 0 12px 0' }}>Confirm dispatch</h3>
+              <p style={{ margin: '0 0 8px 0' }}>
+                Are you sure you want to dispatch this incident to{' '}
+                <strong>{selectedUnitsData.map((u) => u.name).join(', ')}</strong>?
+              </p>
+              <p style={{ margin: '0 0 20px 0', fontSize: '13px', color: '#6B7280' }}>
+                {getDisplayType(selectedIncidentData)} at {selectedIncidentData.location}
+              </p>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
+                <button
+                  type="button"
+                  autoFocus
+                  onClick={() => setShowConfirm(false)}
+                  style={{ padding: '8px 16px', borderRadius: '8px', border: '1px solid #D1D5DB', background: '#FFFFFF', color: '#1F2937', cursor: 'pointer' }}
+                >
+                  Cancel
+                </button>
+                <button
+                  type="button"
+                  onClick={handleDispatchAndNotify}
+                  style={{ padding: '8px 16px', borderRadius: '8px', border: 'none', background: '#0F1B38', color: '#FFFFFF', cursor: 'pointer' }}
+                >
+                  Yes, dispatch
+                </button>
+              </div>
+            </div>
+          </div>
         )}
       </div>
     </div>
