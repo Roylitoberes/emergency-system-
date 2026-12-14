@@ -2,12 +2,12 @@
 import React, { useState, useEffect } from 'react';
 import '../css/DispatchResponders.css';
 import { firestore } from '../firebase';
-import { 
-  collection, 
-  query, 
-  orderBy, 
-  onSnapshot, 
-  doc, 
+import {
+  collection,
+  query,
+  orderBy,
+  onSnapshot,
+  doc,
   updateDoc,
   serverTimestamp,
   where,
@@ -19,12 +19,7 @@ import { sendPushToUser } from '../services/sendPushNotification';
 // ============================================================
 // ✅ HELPER: Log any activity to the dashboard feed
 // ============================================================
-const logActivity = async (payload: {
-  icon: string;
-  tone: string;
-  title: string;
-  meta: string;
-}) => {
+const logActivity = async (payload: { icon: string; tone: string; title: string; meta: string }) => {
   try {
     await setDoc(doc(collection(firestore, 'activity_feed')), {
       type: 'activity',
@@ -90,7 +85,7 @@ interface Incident {
   firebaseId?: string;
   createdAt?: any;
   progressStep?: number;
-  isDispatched?: boolean; // ✅ NEW: true once the incident was really dispatched
+  isDispatched?: boolean;
   casualties?: {
     injured: number;
     fatalities: number;
@@ -98,20 +93,29 @@ interface Incident {
   };
 }
 
-interface Unit {
+// ✅ A "unit" is now a TEAM created in the Create Team page
+interface TeamMember {
   id: string;
   name: string;
+  role: string;
+}
+
+interface Unit {
+  id: string;            // team id
+  name: string;          // team name
   code: string;
-  type: string;
-  capability: string;
+  type: string;          // e.g. "Rescue Team"
+  capability: string;    // e.g. "Leader: Juan Dela Cruz"
   eta: string;
   available: boolean;
-  userId?: string;
+  userId?: string;       // only set when expanded to a single responder (for notifications)
   role?: string;
-  specialization?: string;
-  station?: string;
-  profile?: string;
-  phone?: string;
+  teamType?: string;     // raw team type: Rescue, Medical, Fire...
+  teamName?: string;
+  leaderId?: string;
+  leaderName?: string;
+  memberIds?: string[];  // leader + members
+  members?: TeamMember[];
 }
 
 interface DispatchRespondersProps {
@@ -119,134 +123,22 @@ interface DispatchRespondersProps {
   onNavigateToDashboard?: () => void;
 }
 
-const getUnitTypeFromRole = (role: string): string => {
-  const roleMap: { [key: string]: string } = {
-    'Fire Responder': 'Fire Truck',
-    'Police Officer': 'Patrol Unit',
-    'Medical Staff': 'Ambulance',
-    'Rescue Team': 'Rescue Unit',
-    'Paramedic': 'Ambulance',
-    'Volunteer': 'Rescue Unit',
-    'EOC Personnel': 'EOC Unit',
-    'EOC Dispatcher': 'EOC Unit',
-    'EOC Manager': 'EOC Unit',
-    'EOC Supervisor': 'EOC Unit',
-    'EOC Coordinator': 'EOC Unit',
-    'Emergency Responder': 'Response Unit',
-    'Driver / Operator': 'Response Unit',
-    'Team Leader': 'Response Unit',
-    'Rescue Officer': 'Rescue Unit',
-    'Search & Rescue Specialist': 'Rescue Unit',
-    'Medical Responder': 'Ambulance',
-    'Communications Officer': 'EOC Unit',
-    'Disaster Operations Officer': 'EOC Unit',
-  };
-  return roleMap[role] || 'Response Unit';
-};
-
-const getCapabilityFromRole = (role: string): string => {
-  const capabilityMap: { [key: string]: string } = {
-    'Fire Responder': 'Fire Suppression',
-    'Police Officer': 'Traffic Control & Security',
-    'Medical Staff': 'Medical Support',
-    'Rescue Team': 'Search & Rescue',
-    'Paramedic': 'Emergency Medical Response',
-    'Volunteer': 'General Response',
-    'EOC Personnel': 'Emergency Coordination',
-    'EOC Dispatcher': 'Emergency Dispatch',
-    'EOC Manager': 'Emergency Management',
-    'EOC Supervisor': 'Emergency Supervision',
-    'EOC Coordinator': 'Emergency Coordination',
-    'Emergency Responder': 'Emergency Response',
-    'Driver / Operator': 'Vehicle Operation',
-    'Team Leader': 'Team Leadership',
-    'Rescue Officer': 'Search & Rescue',
-    'Search & Rescue Specialist': 'Search & Rescue',
-    'Medical Responder': 'Emergency Medical Response',
-    'Communications Officer': 'Communications',
-    'Disaster Operations Officer': 'Disaster Operations',
-  };
-  return capabilityMap[role] || 'Emergency Response';
-};
-
-const getUnitCode = (_name: string, role: string): string => {
-  const prefixMap: { [key: string]: string } = {
-    'Fire Responder': 'BFP',
-    'Police Officer': 'PNP',
-    'Medical Staff': 'MED',
-    'Rescue Team': 'RSC',
-    'Paramedic': 'PAR',
-    'Volunteer': 'VOL',
-    'EOC Personnel': 'EOC',
-    'EOC Dispatcher': 'DSP',
-    'EOC Manager': 'MGR',
-    'EOC Supervisor': 'SUP',
-    'EOC Coordinator': 'COR',
-    'Emergency Responder': 'ERS',
-    'Driver / Operator': 'DRV',
-    'Team Leader': 'TLD',
-    'Rescue Officer': 'ROF',
-    'Search & Rescue Specialist': 'SRS',
-    'Medical Responder': 'MRS',
-    'Communications Officer': 'COM',
-    'Disaster Operations Officer': 'DOO',
-  };
-  const prefix = prefixMap[role] || 'RES';
-  const randomNum = Math.floor(Math.random() * 100).toString().padStart(3, '0');
-  return `${prefix}-${randomNum}`;
-};
-
-const getETA = (role: string): string => {
-  const etaMap: { [key: string]: string } = {
-    'Fire Responder': '6 mins',
-    'Police Officer': '8 mins',
-    'Medical Staff': '5 mins',
-    'Rescue Team': '8 mins',
-    'Paramedic': '5 mins',
-    'Volunteer': '10 mins',
-    'EOC Personnel': '5 mins',
-    'EOC Dispatcher': '5 mins',
-    'EOC Manager': '5 mins',
-    'EOC Supervisor': '5 mins',
-    'EOC Coordinator': '5 mins',
-  };
-  return etaMap[role] || '8 mins';
-};
-
 const getSeverity = (type: string): string => {
   const typeLower = type.toLowerCase();
   if (typeLower.includes('fire') || typeLower.includes('emergency')) return 'emergency';
   if (typeLower.includes('accident') || typeLower.includes('vehicle')) return 'high';
   if (typeLower.includes('medical')) return 'high';
-  if (typeLower.includes('flood') || typeLower.includes('tree')) return 'medium';
   return 'medium';
 };
 
 // ============================================================
-// ✅ UNIT FILTER CONFIG
-//    - All Units
-//    - Category Specific  → roles based on the incident type
-//    - Specific Response Unit → roles based on a dropdown choice
+// ✅ UNIT FILTER (All Units / Specific Response Unit)
+//    "Specific" keeps only the teams whose Team Type fits the incident.
 // ============================================================
 type UnitFilterMode = 'all' | 'specific';
 
-// Specific Response Unit → roles based on the incident type of the selected incident
-
-// ✅ Vehicle Type → responder roles (used ONLY when the incident came from a LoRa Device)
-const VEHICLE_TYPE_ROLES: Record<string, string[]> = {
-  Ambulance: ['Medical Responder', 'Driver / Operator', 'Team Leader'],
-  Firetruck: ['Emergency Responder', 'Driver / Operator', 'Team Leader'],
-  'Flood Rescue': ['Rescue Officer', 'Search & Rescue Specialist', 'Driver / Operator', 'Team Leader'],
-  Police: ['Emergency Responder', 'Team Leader', 'Driver / Operator', 'Communications Officer'],
-  'Road Assistance': ['Emergency Responder', 'Team Leader', 'Rescue Officer', 'Driver / Operator'],
-};
-
-// Map the incident's type to a key in INCIDENT_TYPE_ROLES.
-// For "Other", the specific type the reporter typed is used to find the match;
-// if nothing matches it stays "Other".
 const getIncidentTypeKey = (type?: string, specific?: string | null): string => {
   const s = `${type || ''} ${specific || ''}`.toLowerCase();
-  // more specific names first (Flood Rescue before Flood, Firetruck before Fire)
   if (s.includes('flood rescue')) return 'Flood Rescue';
   if (s.includes('firetruck') || s.includes('fire truck')) return 'Firetruck';
   if (s.includes('road assistance') || s.includes('road')) return 'Road Assistance';
@@ -260,78 +152,7 @@ const getIncidentTypeKey = (type?: string, specific?: string | null): string => 
   return 'Other';
 };
 
-// True when the unit's role (or specialization) is in the list of wanted roles
-const unitMatchesRoles = (unit: Unit, roles: string[]): boolean => {
-  const wanted = roles.map((r) => r.toLowerCase().trim());
-  const role = (unit.role || '').toLowerCase().trim();
-  const spec = (unit.specialization || '').toLowerCase().trim();
-  return wanted.includes(role) || (spec !== '' && wanted.includes(spec));
-};
-
-// ============================================================
-// ✅ Incident Type → Assigned Unit Mapping (info popup only)
-//    Shown when "Specific Response Unit" is selected.
-// ============================================================
-interface UnitInfo {
-  title: string;
-  assignedUnit: string;
-  teams: string[];
-  roles: string[];
-  capabilities: string[];
-}
-
-const INCIDENT_UNIT_INFO: Record<string, UnitInfo> = {
-  Fire: {
-    title: 'Fire Emergency',
-    assignedUnit: 'Response Unit',
-    teams: ['Fire / Rescue Team'],
-    roles: ['Emergency Responder', 'Team Leader', 'Driver / Operator', 'Rescue Officer'],
-    capabilities: ['Fire Response', 'Search and Rescue', 'First Aid', 'Disaster Assessment'],
-  },
-  Medical: {
-    title: 'Medical Emergency',
-    assignedUnit: 'Ambulance Unit',
-    teams: ['Medical Team'],
-    roles: ['Medical Responder', 'Team Leader', 'Driver / Operator'],
-    capabilities: ['First Aid', 'Medical Response', 'Emergency Transport'],
-  },
-  Flood: {
-    title: 'Flood Emergency',
-    assignedUnit: 'Rescue Unit',
-    teams: ['Search & Rescue Team'],
-    roles: ['Rescue Officer', 'Search & Rescue Specialist', 'Driver / Operator', 'Team Leader'],
-    capabilities: ['Water Rescue', 'Search and Rescue', 'First Aid', 'Evacuation'],
-  },
-  Crime: {
-    title: 'Security Emergency',
-    assignedUnit: 'Patrol Unit',
-    teams: ['Communications Team (for coordination)'],
-    roles: ['Emergency Responder', 'Team Leader', 'Driver / Operator', 'Communications Officer'],
-    capabilities: ['Communications', 'Disaster Assessment'],
-  },
-  Accident: {
-    title: 'Road Accident',
-    assignedUnit: 'Ambulance Unit / Rescue Unit / Patrol Unit',
-    teams: ['Medical Team', 'Rescue Team', 'Communications Team'],
-    roles: ['Emergency Responder', 'Medical Responder', 'Rescue Officer', 'Driver / Operator', 'Team Leader'],
-    capabilities: [
-      'First Aid',
-      'Medical Response',
-      'Emergency Transport',
-      'Search and Rescue',
-      'Traffic coordination through the Patrol Unit',
-    ],
-  },
-  Other: {
-    title: 'General Emergency',
-    assignedUnit: 'Based on incident assessment',
-    teams: ['Rescue Team', 'Medical Team', 'Evacuation Team', 'Logistics Team', 'Communications Team'],
-    roles: ['Emergency Responder', 'Team Leader', 'Rescue Officer', 'Disaster Operations Officer'],
-    capabilities: ['Search and Rescue', 'First Aid', 'Evacuation', 'Disaster Assessment', 'Communications'],
-  },
-};
-
-// Map existing keys (Police, Ambulance, Firetruck...) to the 6 categories
+// Incident (or LoRa vehicle) type → one of 6 categories
 const getUnitInfoKey = (key: string): string => {
   switch (key) {
     case 'Firetruck': return 'Fire';
@@ -339,47 +160,37 @@ const getUnitInfoKey = (key: string): string => {
     case 'Flood Rescue': return 'Flood';
     case 'Police': return 'Crime';
     case 'Road Assistance': return 'Accident';
-    default: return INCIDENT_UNIT_INFO[key] ? key : 'Other';
+    case 'Fire':
+    case 'Medical':
+    case 'Flood':
+    case 'Crime':
+    case 'Accident':
+      return key;
+    default: return 'Other';
   }
 };
 
-// Unit types (Unit.type) that count as the "Assigned Unit" for each incident type
-const ASSIGNED_UNIT_TYPES: Record<string, string[]> = {
-  Fire: ['Response Unit'],
-  Medical: ['Ambulance'],
-  Flood: ['Rescue Unit'],
-  Crime: ['Patrol Unit'],
-  Accident: ['Ambulance', 'Rescue Unit', 'Patrol Unit'],
+// Category → Team Types (from Create Team) that can respond. Empty = every team.
+const TEAM_TYPES_BY_CATEGORY: Record<string, string[]> = {
+  Fire: ['Fire', 'Rescue'],
+  Medical: ['Medical'],
+  Flood: ['Flood', 'Rescue', 'Evacuation'],
+  Crime: ['Communications'],
+  Accident: ['Medical', 'Rescue', 'Communications'],
   Other: [],
 };
 
-// ✅ A unit is listed when its role matches the Responder Roles of the
-//    incident type OR it is the Assigned Unit type (e.g. Crime → Patrol Unit)
-const unitMatchesIncidentMapping = (unit: Unit, incidentTypeKey: string): boolean => {
-  const infoKey = getUnitInfoKey(incidentTypeKey);
-  const info = INCIDENT_UNIT_INFO[infoKey];
-  if (!info) return false;
-  const assignedTypes = (ASSIGNED_UNIT_TYPES[infoKey] || []).map((t) => t.toLowerCase());
-  return (
-    unitMatchesRoles(unit, info.roles) ||
-    assignedTypes.includes((unit.type || '').toLowerCase())
-  );
-};
-
 // ============================================================
-// ✅ HELPER: Fetch IDs of responders who are currently busy.
+// ✅ HELPER: IDs of responders currently busy.
 //    Busy = dispatched / enroute / on_scene on an incident that
-//    does NOT yet have a final report. Once the responder submits
-//    the final report for THAT incident, they are free again.
-//    Returns null if the lookup failed (so the UI keeps its
-//    previous state instead of wrongly showing everyone).
+//    does NOT yet have a final report.
+//    Returns null if the lookup failed.
 // ============================================================
 const getBusyResponderIds = async (): Promise<Set<string> | null> => {
   const busyIds = new Set<string>();
   const db = firestore;
 
   try {
-    // 1️⃣ Incidents that already have a final report (= finished)
     const finishedIncidents = new Set<string>();
     const finalSnap = await getDocs(collection(db, 'final_reports'));
     finalSnap.forEach((d) => {
@@ -388,7 +199,6 @@ const getBusyResponderIds = async (): Promise<Set<string> | null> => {
       if (data.incidentId) finishedIncidents.add(String(data.incidentId));
     });
 
-    // 2️⃣ responder_notifications with an active status
     const notificationsRef = collection(db, 'responder_notifications');
     for (const status of ['dispatched', 'enroute', 'on_scene']) {
       const snap = await getDocs(query(notificationsRef, where('status', '==', status)));
@@ -400,7 +210,6 @@ const getBusyResponderIds = async (): Promise<Set<string> | null> => {
       });
     }
 
-    // 3️⃣ responder_tracking with an active status
     const trackingRef = collection(db, 'responder_tracking');
     for (const status of ['enroute', 'on_scene']) {
       const snap = await getDocs(query(trackingRef, where('status', '==', status)));
@@ -412,7 +221,6 @@ const getBusyResponderIds = async (): Promise<Set<string> | null> => {
       });
     }
 
-    console.log('🔒 Busy responder IDs (excluded from available):', Array.from(busyIds));
     return busyIds;
   } catch (err) {
     console.error('Error fetching busy responders:', err);
@@ -420,26 +228,37 @@ const getBusyResponderIds = async (): Promise<Set<string> | null> => {
   }
 };
 
+// ✅ A team is busy when ANY of its members is busy
+const isTeamBusy = (team: Unit, busy: Set<string>): boolean =>
+  (team.memberIds || []).some((id) => busy.has(id));
+
+// ✅ Expand a team into one notification target per member (leader first)
+const getTeamMemberUnits = (team: Unit): Unit[] => {
+  const people: TeamMember[] = [];
+  if (team.leaderId) people.push({ id: team.leaderId, name: team.leaderName || 'Team Leader', role: 'Team Leader' });
+  (team.members || []).forEach((m) => {
+    if (m.id && m.id !== team.leaderId) people.push(m);
+  });
+  return people.map((p) => ({
+    ...team,
+    id: p.id,
+    userId: p.id,
+    name: p.name,
+    role: p.role,
+    teamName: team.name,
+  }));
+};
+
 const sendNotificationToResponder = async (incident: Incident, unit: Unit) => {
   try {
-    console.log(`🔔 Sending notification to ${unit.name} (${unit.userId})`);
-    
-    const db = firestore;
-    const notificationRef = collection(db, 'responder_notifications');
-    
-    const reporterName =
-      incident.reporter?.fullName ||
-      (incident as any).reporterName ||
-      (incident as any).name ||
-      null;
+    const notificationRef = collection(firestore, 'responder_notifications');
 
+    const reporterName =
+      incident.reporter?.fullName || (incident as any).reporterName || (incident as any).name || null;
     const reporterPhone =
-      incident.reporter?.phoneNumber ||
-      (incident as any).reporterPhone ||
-      (incident as any).phone ||
-      null;
-    
-    const notificationData = {
+      incident.reporter?.phoneNumber || (incident as any).reporterPhone || (incident as any).phone || null;
+
+    await setDoc(doc(notificationRef), {
       userId: unit.userId,
       incidentId: incident.id,
       type: incident.type || 'Unknown Incident',
@@ -453,14 +272,10 @@ const sendNotificationToResponder = async (incident: Incident, unit: Unit) => {
       photoUrl: incident.photoUrl || null,
       lat: incident.lat || 0,
       lng: incident.lng || 0,
-      casualties: incident.casualties || {
-        injured: 0,
-        fatalities: 0,
-        trapped: 0
-      },
+      casualties: incident.casualties || { injured: 0, fatalities: 0, trapped: 0 },
 
-      reporterName: reporterName,
-      reporterPhone: reporterPhone,
+      reporterName,
+      reporterPhone,
       reporter: incident.reporter || null,
       phone: reporterPhone,
 
@@ -469,16 +284,14 @@ const sendNotificationToResponder = async (incident: Incident, unit: Unit) => {
       createdAt: serverTimestamp(),
       read: false,
       isAssignedToUser: true,
-      unitName: unit.name,
+      unitName: unit.teamName || unit.name,
+      teamName: unit.teamName || null,
       unitCode: unit.code,
       unitType: unit.type,
       eta: unit.eta,
-      responderUid: unit.userId
-    };
-    
-    await setDoc(doc(notificationRef), notificationData);
-    
-    console.log(`✅ Notification sent to ${unit.name} (${unit.userId}) in responder_notifications`);
+      responderUid: unit.userId,
+    });
+
     return true;
   } catch (error) {
     console.error(`❌ Error sending notification to ${unit.name}:`, error);
@@ -486,103 +299,82 @@ const sendNotificationToResponder = async (incident: Incident, unit: Unit) => {
   }
 };
 
-const DispatchResponders: React.FC<DispatchRespondersProps> = ({ 
+const DispatchResponders: React.FC<DispatchRespondersProps> = ({
   onDispatchComplete,
-  onNavigateToDashboard 
+  onNavigateToDashboard,
 }) => {
   const [selectedIncident, setSelectedIncident] = useState<string>('');
   const [selectedUnits, setSelectedUnits] = useState<string[]>([]);
   const [allIncidents, setAllIncidents] = useState<Incident[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [isDispatching, setIsDispatching] = useState<boolean>(false);
-  const [units, setUnits] = useState<Unit[]>([]);
+  const [units, setUnits] = useState<Unit[]>([]); // teams from Create Team
   const [loadingUnits, setLoadingUnits] = useState<boolean>(true);
 
   const [progressStep, setProgressStep] = useState<number>(1);
-
-  // ✅ IDs of responders currently busy (dispatched / enroute / on_scene)
   const [busyResponderIds, setBusyResponderIds] = useState<Set<string>>(new Set());
-
-  // ✅ NEW: Unit filter (All Units / Specific Response Unit)
   const [unitFilterMode, setUnitFilterMode] = useState<UnitFilterMode>('all');
-
-  // ✅ NEW: Incidents dispatched during this session (instant UI update)
   const [dispatchedIds, setDispatchedIds] = useState<Set<string>>(new Set());
 
+  // ============================================================
+  // ✅ Live list of ACTIVE teams created in the Create Team page
+  // ============================================================
   useEffect(() => {
-    const loadUnits = async () => {
-      setLoadingUnits(true);
-      try {
-        const db = firestore;
-        const unitsList: Unit[] = [];
-        
-        const manageUsersRef = collection(db, 'manage_users');
-        const manageUsersSnapshot = await getDocs(manageUsersRef);
-        
-        console.log(`📋 Found ${manageUsersSnapshot.size} users in manage_users`);
-        
-        manageUsersSnapshot.forEach((doc) => {
-          const data = doc.data();
-          
-          if (data.status === 'active' && data.userType !== 'eoc') {
-            const role = data.role || 'Responder';
-            const name = data.name || 'Unknown Responder';
-            
-            unitsList.push({
-              id: doc.id,
-              name: name,
-              code: getUnitCode(name, role),
-              type: getUnitTypeFromRole(role),
-              capability: getCapabilityFromRole(role),
-              eta: getETA(role),
-              available: true,
-              userId: doc.id,
-              role: role,
-              specialization: data.specialization || '',
-              station: data.station || data.department || '',
-              profile: data.profile || '',
-              phone: data.phone || '',
-            });
-          }
+    const unsub = onSnapshot(
+      collection(firestore, 'teams'),
+      (snap) => {
+        const list: Unit[] = [];
+        snap.forEach((d) => {
+          const x: any = d.data();
+          if ((x.status || 'active') !== 'active') return;
+
+          const members: TeamMember[] = (Array.isArray(x.members) ? x.members : [])
+            .filter((m: any) => m && m.id)
+            .map((m: any) => ({ id: m.id, name: m.name || 'Responder', role: m.role || 'Responder' }));
+          const memberIds: string[] = Array.isArray(x.memberIds) && x.memberIds.length
+            ? x.memberIds
+            : members.map((m) => m.id);
+          const teamType = x.type || 'Response';
+
+          list.push({
+            id: d.id,
+            name: x.name || 'Unnamed Team',
+            code: `${String(teamType).slice(0, 3).toUpperCase()}-${d.id.slice(0, 3).toUpperCase()}`,
+            type: `${teamType} Team`,
+            capability: x.leaderName ? `Leader: ${x.leaderName}` : 'Emergency Response',
+            eta: '8 mins',
+            available: true,
+            teamType,
+            leaderId: x.leaderId || '',
+            leaderName: x.leaderName || '',
+            memberIds,
+            members,
+          });
         });
-        
-        console.log(`✅ Loaded ${unitsList.length} active responders from manage_users`);
-        setUnits(unitsList);
-        
-        if (unitsList.length === 0) {
-          console.log('ℹ️ No active responders found in manage_users');
-        }
-        
-      } catch (error) {
-        console.error('❌ Error loading units from manage_users:', error);
+        list.sort((a, b) => a.name.localeCompare(b.name));
+        setUnits(list);
+        setLoadingUnits(false);
+      },
+      (err) => {
+        console.error('❌ Error loading teams:', err);
         setUnits([]);
-      } finally {
         setLoadingUnits(false);
       }
-    };
-    
-    loadUnits();
+    );
+    return () => unsub();
   }, []);
 
   // ============================================================
-  // ✅ Poll for busy responders so Available Units stays accurate
-  //    - A responder disappears when dispatched
-  //    - A responder reappears after submitting final report
-  //      for the incident they were dispatched to
+  // ✅ Poll busy responders so Available Units stays accurate
   // ============================================================
   useEffect(() => {
     let cancelled = false;
-
     const refreshBusy = async () => {
       const ids = await getBusyResponderIds();
-      if (ids && !cancelled) {
-        setBusyResponderIds(ids);
-      }
+      if (ids && !cancelled) setBusyResponderIds(ids);
     };
-
     refreshBusy();
-    const interval = setInterval(refreshBusy, 15000); // every 15s
-
+    const interval = setInterval(refreshBusy, 15000);
     return () => {
       cancelled = true;
       clearInterval(interval);
@@ -592,10 +384,7 @@ const DispatchResponders: React.FC<DispatchRespondersProps> = ({
   const saveProgressToStorage = (incidentId: string, step: number) => {
     try {
       const progressData = localStorage.getItem('incidentProgress');
-      let progressMap: Record<string, number> = {};
-      if (progressData) {
-        progressMap = JSON.parse(progressData);
-      }
+      const progressMap: Record<string, number> = progressData ? JSON.parse(progressData) : {};
       progressMap[incidentId] = step;
       localStorage.setItem('incidentProgress', JSON.stringify(progressMap));
     } catch (e) {
@@ -607,11 +396,8 @@ const DispatchResponders: React.FC<DispatchRespondersProps> = ({
     try {
       const progressData = localStorage.getItem('incidentProgress');
       if (progressData) {
-        const progressMap = JSON.parse(progressData);
-        const savedStep = progressMap[incidentId];
-        if (savedStep) {
-          return savedStep;
-        }
+        const savedStep = JSON.parse(progressData)[incidentId];
+        if (savedStep) return savedStep;
       }
     } catch (e) {
       console.error('Error loading progress:', e);
@@ -620,7 +406,7 @@ const DispatchResponders: React.FC<DispatchRespondersProps> = ({
   };
 
   const getStatusFromProgress = (step: number): string => {
-    switch(step) {
+    switch (step) {
       case 1: return 'Verified';
       case 2: return 'Units Selected';
       case 3: return 'Dispatched';
@@ -634,16 +420,12 @@ const DispatchResponders: React.FC<DispatchRespondersProps> = ({
     setProgressStep(step);
     if (selectedIncident) {
       saveProgressToStorage(selectedIncident, step);
-      
       const newStatus = getStatusFromProgress(step);
-      setAllIncidents(prev => {
-        const updated = prev.map(incident => 
-          incident.id === selectedIncident 
-            ? { ...incident, status: newStatus, progressStep: step }
-            : incident
-        );
-        return updated;
-      });
+      setAllIncidents((prev) =>
+        prev.map((incident) =>
+          incident.id === selectedIncident ? { ...incident, status: newStatus, progressStep: step } : incident
+        )
+      );
     }
   };
 
@@ -663,60 +445,47 @@ const DispatchResponders: React.FC<DispatchRespondersProps> = ({
 
   const updateIncidentReportsStatus = async (incidentId: string) => {
     try {
-      console.log(`🔍 Updating incident_reports to 'dispatched' for: ${incidentId}`);
-      
       const reportsRef = collection(firestore, 'incident_reports');
-      const q = query(reportsRef, where('incidentId', '==', incidentId));
-      const querySnapshot = await getDocs(q);
-      
+      const querySnapshot = await getDocs(query(reportsRef, where('incidentId', '==', incidentId)));
+
       if (!querySnapshot.empty) {
-        const docRef = doc(firestore, 'incident_reports', querySnapshot.docs[0].id);
-        await updateDoc(docRef, {
+        await updateDoc(doc(firestore, 'incident_reports', querySnapshot.docs[0].id), {
           status: 'dispatched',
           updatedAt: serverTimestamp(),
         });
-        console.log(`✅ Updated incident_reports status to 'dispatched' for: ${incidentId}`);
         return true;
-      } else {
-        console.log(`⚠️ No incident_reports found for: ${incidentId}, creating one...`);
-        
-        const incident = allIncidents.find(i => i.id === incidentId);
-        if (incident) {
-          const newReportRef = doc(collection(firestore, 'incident_reports'));
-          await setDoc(newReportRef, {
-            incidentId: incidentId,
-            incidentType: incident.type || 'Unknown',
-            specificType: incident.specificType || null,
-            location: {
-              address: incident.address || incident.location || 'Unknown location',
-              coordinates: {
-                latitude: incident.lat || 14.5995,
-                longitude: incident.lng || 120.9842,
-              }
-            },
-            description: incident.description || 'No description provided',
-            reporter: incident.reporter || { fullName: 'Unknown', phoneNumber: 'N/A' },
-            casualties: incident.casualties || {
-              injured: 0,
-              fatalities: 0,
-              trapped: 0
-            },
-            status: 'dispatched',
-            submittedAt: incident.time || new Date().toISOString(),
-            createdAt: serverTimestamp(),
-            updatedAt: serverTimestamp(),
-            photoUrl: incident.photoUrl || null,
-            hasPhoto: incident.hasPhoto || false,
-            userId: 'eoc-user',
-            isAnonymous: false,
-            eta: '10-15 minutes',
-            responder: 'BFP Response Team',
-          });
-          console.log(`✅ Created incident_reports with status 'dispatched' for: ${incidentId}`);
-          return true;
-        }
-        return false;
       }
+
+      const incident = allIncidents.find((i) => i.id === incidentId);
+      if (incident) {
+        await setDoc(doc(collection(firestore, 'incident_reports')), {
+          incidentId,
+          incidentType: incident.type || 'Unknown',
+          specificType: incident.specificType || null,
+          location: {
+            address: incident.address || incident.location || 'Unknown location',
+            coordinates: {
+              latitude: incident.lat || 14.5995,
+              longitude: incident.lng || 120.9842,
+            },
+          },
+          description: incident.description || 'No description provided',
+          reporter: incident.reporter || { fullName: 'Unknown', phoneNumber: 'N/A' },
+          casualties: incident.casualties || { injured: 0, fatalities: 0, trapped: 0 },
+          status: 'dispatched',
+          submittedAt: incident.time || new Date().toISOString(),
+          createdAt: serverTimestamp(),
+          updatedAt: serverTimestamp(),
+          photoUrl: incident.photoUrl || null,
+          hasPhoto: incident.hasPhoto || false,
+          userId: 'eoc-user',
+          isAnonymous: false,
+          eta: '10-15 minutes',
+          responder: 'BFP Response Team',
+        });
+        return true;
+      }
+      return false;
     } catch (error) {
       console.error('Error updating incident_reports:', error);
       return false;
@@ -725,24 +494,16 @@ const DispatchResponders: React.FC<DispatchRespondersProps> = ({
 
   const updateIncidentQueueStatus = async (incidentId: string) => {
     try {
-      console.log(`🔍 Updating incident_queue to 'dispatched' for: ${incidentId}`);
-      
       const queueRef = collection(firestore, 'incident_queue');
-      const q = query(queueRef, where('incidentId', '==', incidentId));
-      const querySnapshot = await getDocs(q);
-      
+      const querySnapshot = await getDocs(query(queueRef, where('incidentId', '==', incidentId)));
       if (!querySnapshot.empty) {
-        const docRef = doc(firestore, 'incident_queue', querySnapshot.docs[0].id);
-        await updateDoc(docRef, {
+        await updateDoc(doc(firestore, 'incident_queue', querySnapshot.docs[0].id), {
           status: 'dispatched',
           updatedAt: serverTimestamp(),
         });
-        console.log(`✅ Updated incident_queue status to 'dispatched' for: ${incidentId}`);
         return true;
-      } else {
-        console.log(`⚠️ No incident_queue found for: ${incidentId}`);
-        return false;
       }
+      return false;
     } catch (error) {
       console.error('Error updating incident_queue:', error);
       return false;
@@ -751,20 +512,14 @@ const DispatchResponders: React.FC<DispatchRespondersProps> = ({
 
   const updateForwardedIncidentStatus = async (incidentId: string) => {
     try {
-      console.log(`🔍 Updating forwarded_incidents status for: ${incidentId}`);
-      
       const forwardedRef = collection(firestore, 'forwarded_incidents');
-      const q = query(forwardedRef, where('id', '==', incidentId));
-      const querySnapshot = await getDocs(q);
-      
+      const querySnapshot = await getDocs(query(forwardedRef, where('id', '==', incidentId)));
       if (!querySnapshot.empty) {
-        const docRef = doc(firestore, 'forwarded_incidents', querySnapshot.docs[0].id);
-        await updateDoc(docRef, {
+        await updateDoc(doc(firestore, 'forwarded_incidents', querySnapshot.docs[0].id), {
           status: 'Dispatched',
           progressStep: 3,
           updatedAt: serverTimestamp(),
         });
-        console.log(`✅ Updated forwarded_incidents status to 'Dispatched' with progressStep 3 for: ${incidentId}`);
         return true;
       }
       return false;
@@ -774,35 +529,20 @@ const DispatchResponders: React.FC<DispatchRespondersProps> = ({
     }
   };
 
-  const createMonitoringStatus = async (incident: Incident, selectedUnits: Unit[]) => {
+  const createMonitoringStatus = async (incident: Incident, teams: Unit[]) => {
     try {
-      console.log(`🔍 Creating monitoring status for: ${incident.id}`);
-      
-      const monitoringRef = collection(firestore, 'monitoring_status');
-      const docRef = doc(monitoringRef);
-      
-      const monitorStatus = 'dispatched';
-      
-      const getSeverityForMonitor = (type: string): string => {
-        const typeLower = type.toLowerCase();
-        if (typeLower.includes('fire') || typeLower.includes('emergency')) return 'emergency';
-        if (typeLower.includes('accident') || typeLower.includes('vehicle')) return 'high';
-        if (typeLower.includes('medical')) return 'high';
-        if (typeLower.includes('flood') || typeLower.includes('tree')) return 'medium';
-        return 'medium';
-      };
-      
-      await setDoc(docRef, {
+      const teamNames = teams.map((u) => u.name).join(', ');
+      await setDoc(doc(collection(firestore, 'monitoring_status')), {
         id: incident.id,
         type: incident.type || 'Unknown',
         specificType: incident.specificType || null,
         title: incident.type || 'Incident',
         barangay: incident.location || 'Unknown location',
-        responder: selectedUnits.map(u => u.name).join(', ') || 'Unassigned',
-        status: monitorStatus,
+        responder: teamNames || 'Unassigned',
+        status: 'dispatched',
         time: incident.time || new Date().toLocaleTimeString(),
         progress: 3,
-        severity: getSeverityForMonitor(incident.type),
+        severity: getSeverity(incident.type),
         awaitingReport: false,
         needsBackup: false,
         backupDispatched: false,
@@ -812,13 +552,11 @@ const DispatchResponders: React.FC<DispatchRespondersProps> = ({
         lat: incident.lat || 14.5995,
         lng: incident.lng || 120.9842,
         description: incident.description || 'No description',
-        dispatchedUnits: selectedUnits.map(u => u.name).join(', '),
+        dispatchedUnits: teamNames,
         dispatchTime: new Date().toLocaleString(),
         createdAt: serverTimestamp(),
-        updatedAt: serverTimestamp()
+        updatedAt: serverTimestamp(),
       });
-      
-      console.log(`✅ Created monitoring status for: ${incident.id} with status 'dispatched'`);
       return true;
     } catch (error) {
       console.error('Error creating monitoring status:', error);
@@ -828,67 +566,58 @@ const DispatchResponders: React.FC<DispatchRespondersProps> = ({
 
   useEffect(() => {
     try {
-      const forwardedRef = collection(firestore, 'forwarded_incidents');
-      const q = query(forwardedRef, orderBy('createdAt', 'desc'));
+      const q = query(collection(firestore, 'forwarded_incidents'), orderBy('createdAt', 'desc'));
 
-      const unsubscribe = onSnapshot(q, (snapshot) => {
-        const incidents: Incident[] = [];
-        snapshot.forEach((doc) => {
-          const data = doc.data();
-          let progressStep = data.progressStep || 1;
-          const savedStep = loadProgressFromStorage(data.id || doc.id);
-          if (savedStep > progressStep) {
-            progressStep = savedStep;
-          }
-          
-          incidents.push({
-            id: data.id || doc.id,
-            type: data.type || 'Unknown',
-            specificType: data.specificType || null,
-            location: data.location || 'Unknown location',
-            date: data.date || new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
-            time: data.time || new Date().toLocaleTimeString(),
-            status: getStatusFromProgress(progressStep),
-            description: data.description || 'No description',
-            verifiedBy: data.verifiedBy || 'EOC Intake Officer',
-            forwardedBy: data.forwardedBy || 'EOC Intake Officer',
-            forwardedTime: data.forwardedTime || new Date().toLocaleString(),
-            photos: data.photos || [],
-            photoUrl: data.photoUrl || null,
-            hasPhoto: data.hasPhoto || false,
-            lat: data.lat || 0,
-            lng: data.lng || 0,
-            address: data.address || '',
-            reporter: data.reporter || { fullName: 'Unknown', phoneNumber: 'N/A' },
-            source: data.source || 'Mobile App',
-            firebaseId: doc.id,
-            createdAt: data.createdAt,
-            progressStep: progressStep,
-            // ✅ Only true when Firestore status says it was really dispatched
-            isDispatched: ['dispatched', 'en route', 'arrived'].includes(
-              String(data.status || '').toLowerCase()
-            ),
-            casualties: data.casualties || {
-              injured: 0,
-              fatalities: 0,
-              trapped: 0
-            },
+      const unsubscribe = onSnapshot(
+        q,
+        (snapshot) => {
+          const incidents: Incident[] = [];
+          snapshot.forEach((d) => {
+            const data = d.data();
+            let step = data.progressStep || 1;
+            const savedStep = loadProgressFromStorage(data.id || d.id);
+            if (savedStep > step) step = savedStep;
+
+            incidents.push({
+              id: data.id || d.id,
+              type: data.type || 'Unknown',
+              specificType: data.specificType || null,
+              location: data.location || 'Unknown location',
+              date: data.date || new Date().toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' }),
+              time: data.time || new Date().toLocaleTimeString(),
+              status: getStatusFromProgress(step),
+              description: data.description || 'No description',
+              verifiedBy: data.verifiedBy || 'EOC Intake Officer',
+              forwardedBy: data.forwardedBy || 'EOC Intake Officer',
+              forwardedTime: data.forwardedTime || new Date().toLocaleString(),
+              photos: data.photos || [],
+              photoUrl: data.photoUrl || null,
+              hasPhoto: data.hasPhoto || false,
+              lat: data.lat || 0,
+              lng: data.lng || 0,
+              address: data.address || '',
+              reporter: data.reporter || { fullName: 'Unknown', phoneNumber: 'N/A' },
+              source: data.source || 'Mobile App',
+              firebaseId: d.id,
+              createdAt: data.createdAt,
+              progressStep: step,
+              isDispatched: ['dispatched', 'en route', 'arrived'].includes(String(data.status || '').toLowerCase()),
+              casualties: data.casualties || { injured: 0, fatalities: 0, trapped: 0 },
+            });
           });
-        });
-        
-        console.log('📥 Loaded incidents from Firebase:', incidents.length);
-        
-        setAllIncidents(incidents);
-        setLoading(false);
-        if (incidents.length > 0 && !selectedIncident) {
-          setSelectedIncident(incidents[0].id);
-          const savedProgress = loadProgressFromStorage(incidents[0].id);
-          setProgressStep(savedProgress);
+
+          setAllIncidents(incidents);
+          setLoading(false);
+          if (incidents.length > 0 && !selectedIncident) {
+            setSelectedIncident(incidents[0].id);
+            setProgressStep(loadProgressFromStorage(incidents[0].id));
+          }
+        },
+        (error) => {
+          console.error('❌ Error listening to forwarded incidents:', error);
+          setLoading(false);
         }
-      }, (error) => {
-        console.error('❌ Error listening to forwarded incidents:', error);
-        setLoading(false);
-      });
+      );
 
       return () => unsubscribe();
     } catch (error) {
@@ -901,123 +630,72 @@ const DispatchResponders: React.FC<DispatchRespondersProps> = ({
     if (selectedIncident) {
       const savedProgress = loadProgressFromStorage(selectedIncident);
       setProgressStep(savedProgress);
-      
-      setAllIncidents(prev => 
-        prev.map(incident => 
-          incident.id === selectedIncident 
+
+      setAllIncidents((prev) =>
+        prev.map((incident) =>
+          incident.id === selectedIncident
             ? { ...incident, status: getStatusFromProgress(savedProgress), progressStep: savedProgress }
             : incident
         )
       );
-      
-      const unitsKey = `selectedUnits_${selectedIncident}`;
-      const savedUnits = localStorage.getItem(unitsKey);
+
+      const savedUnits = localStorage.getItem(`selectedUnits_${selectedIncident}`);
       if (savedUnits) {
         try {
-          const parsedUnits = JSON.parse(savedUnits);
-          setSelectedUnits(parsedUnits);
+          setSelectedUnits(JSON.parse(savedUnits));
         } catch (e) {
           console.error('Error loading saved units:', e);
         }
       } else {
         setSelectedUnits([]);
       }
-      
-      console.log(`📥 Loaded progress for incident ${selectedIncident}: step ${savedProgress}`);
     }
   }, [selectedIncident]);
 
   useEffect(() => {
     if (selectedIncident) {
-      const unitsKey = `selectedUnits_${selectedIncident}`;
-      localStorage.setItem(unitsKey, JSON.stringify(selectedUnits));
+      localStorage.setItem(`selectedUnits_${selectedIncident}`, JSON.stringify(selectedUnits));
     }
   }, [selectedUnits, selectedIncident]);
 
-  const selectedIncidentData = allIncidents.find(i => i.id === selectedIncident);
+  const selectedIncidentData = allIncidents.find((i) => i.id === selectedIncident);
 
-  // ✅ True when this incident was already dispatched (locks units + button)
   const isAlreadyDispatched =
     !!selectedIncidentData &&
     (!!selectedIncidentData.isDispatched || dispatchedIds.has(selectedIncidentData.id));
 
   const handleUnitToggle = (unitId: string) => {
-    // ✅ Can't pick responders once the incident is dispatched
     if (isAlreadyDispatched) return;
 
-    setSelectedUnits(prev => {
-      const newUnits = prev.includes(unitId) ? prev.filter(id => id !== unitId) : [...prev, unitId];
-      
-      const currentIncident = allIncidents.find(i => i.id === selectedIncident);
+    setSelectedUnits((prev) => {
+      const newUnits = prev.includes(unitId) ? prev.filter((id) => id !== unitId) : [...prev, unitId];
+
+      const currentIncident = allIncidents.find((i) => i.id === selectedIncident);
       const currentStep = currentIncident?.progressStep || progressStep;
-      
-      if (newUnits.length > 0 && currentStep < 3) {
-        updateProgress(3);
-      } else if (newUnits.length === 0 && currentStep < 3) {
-        updateProgress(2);
-      }
+
+      if (newUnits.length > 0 && currentStep < 3) updateProgress(3);
+      else if (newUnits.length === 0 && currentStep < 3) updateProgress(2);
       return newUnits;
     });
   };
 
-  const selectedUnitsData = units.filter(u => selectedUnits.includes(u.id));
-  const fastestETA = selectedUnitsData.length > 0 ? Math.min(...selectedUnitsData.map(u => parseInt(u.eta))) : 0;
+  const selectedUnitsData = units.filter((u) => selectedUnits.includes(u.id));
+  const fastestETA = selectedUnitsData.length > 0 ? Math.min(...selectedUnitsData.map((u) => parseInt(u.eta))) : 0;
 
-  // ✅ Only show responders who are NOT currently busy
-  const availableUnits = units.filter(
-    (u) => !u.userId || !busyResponderIds.has(u.userId)
-  );
+  // ✅ Teams where nobody is currently on an active dispatch
+  const availableUnits = units.filter((u) => !isTeamBusy(u, busyResponderIds));
 
-  // ✅ Roles allowed for the selected incident's type
-  const incidentTypeKey = getIncidentTypeKey(
-    selectedIncidentData?.type,
-    selectedIncidentData?.specificType
-  );
+  const incidentTypeKey = getIncidentTypeKey(selectedIncidentData?.type, selectedIncidentData?.specificType);
 
-  // ✅ Apply the All Units / Specific Response Unit filter
-  const filteredUnits = availableUnits.filter((u) => {
-    if (unitFilterMode === 'specific') {
-      // ✅ LoRa Device incidents use the Vehicle Type roles list
-      if (selectedIncidentData?.source === 'LoRa Device' && VEHICLE_TYPE_ROLES[incidentTypeKey]) {
-        return unitMatchesRoles(u, VEHICLE_TYPE_ROLES[incidentTypeKey]);
-      }
-      // ✅ Incident Type mapping: Assigned Unit + Responder Roles
-      return unitMatchesIncidentMapping(u, incidentTypeKey);
-    }
-    return true;
+  // ✅ All Units / Specific Response Unit (by Team Type)
+  const displayUnits = availableUnits.filter((u) => {
+    if (unitFilterMode !== 'specific') return true;
+    const allowed = TEAM_TYPES_BY_CATEGORY[getUnitInfoKey(incidentTypeKey)] || [];
+    return allowed.length === 0 || allowed.includes(u.teamType || '');
   });
 
-  // ✅ Crime + Specific Response Unit → priority order:
-  //    1. Patrol Unit
-  //    2. Responders assigned to the Patrol Unit (patrol / police / PNP station or specialization)
-  //    3. Other available responders with appropriate roles and capabilities
-  const getCrimePriority = (u: Unit): number => {
-    if ((u.type || '').toLowerCase() === 'patrol unit') return 1;
-
-    const assignment = `${u.station || ''} ${u.specialization || ''}`.toLowerCase();
-    if (
-      assignment.includes('patrol') ||
-      assignment.includes('police') ||
-      assignment.includes('pnp')
-    ) {
-      return 2;
-    }
-    return 3;
-  };
-
-  // ✅ Crime → ONLY police: Patrol Unit + responders assigned to the Patrol Unit.
-  //    Fire / Rescue / other responders are removed from the list.
-  const displayUnits =
-    unitFilterMode === 'specific' &&
-    getUnitInfoKey(incidentTypeKey) === 'Crime' &&
-    selectedIncidentData?.source !== 'LoRa Device'
-      ? [...filteredUnits]
-          .filter((u) => getCrimePriority(u) <= 2)
-          .sort((a, b) => getCrimePriority(a) - getCrimePriority(b))
-      : filteredUnits;
-
   const handleDispatchAndNotify = async () => {
-    if (isAlreadyDispatched) return; // ✅ safety guard
+    if (isAlreadyDispatched) return;
 
     if (!selectedIncidentData) {
       alert('⚠️ Please select an incident to dispatch.');
@@ -1025,19 +703,18 @@ const DispatchResponders: React.FC<DispatchRespondersProps> = ({
     }
 
     if (selectedUnitsData.length === 0) {
-      alert('⚠️ Please select at least one unit to dispatch.');
+      alert('⚠️ Please select at least one team to dispatch.');
       return;
     }
 
     setIsDispatching(true);
     updateProgress(3);
 
-    // ✅ Instantly hide dispatched responders from Available Units
+    // ✅ Every member of the dispatched teams becomes busy right away
+    const memberUnits = selectedUnitsData.flatMap(getTeamMemberUnits);
     setBusyResponderIds((prev) => {
       const next = new Set(prev);
-      selectedUnitsData.forEach((u) => {
-        if (u.userId) next.add(u.userId);
-      });
+      selectedUnitsData.forEach((t) => (t.memberIds || []).forEach((id) => next.add(id)));
       return next;
     });
 
@@ -1047,24 +724,17 @@ const DispatchResponders: React.FC<DispatchRespondersProps> = ({
       await updateForwardedIncidentStatus(selectedIncidentData.id);
       await createMonitoringStatus(selectedIncidentData, selectedUnitsData);
 
-      // ✅ Mark this incident as dispatched → button becomes "Dispatched ✓" and units lock
       setDispatchedIds((prev) => new Set(prev).add(selectedIncidentData.id));
 
-      const notificationPromises = selectedUnitsData.map(unit => 
-        sendNotificationToResponder(selectedIncidentData, unit)
-      );
-      
-      const notificationResults = await Promise.all(notificationPromises);
-      const successfulNotifications = notificationResults.filter(result => result === true).length;
-      
-      console.log(`✅ Sent ${successfulNotifications}/${selectedUnitsData.length} notifications to responder_notifications`);
+      // ✅ Notify the leader and every member of each selected team
+      const results = await Promise.all(memberUnits.map((m) => sendNotificationToResponder(selectedIncidentData, m)));
+      const successfulNotifications = results.filter(Boolean).length;
 
-      // ✅ Send "Dispatched" notification to the reporter (NagaReady app)
+      const assignedTeamNames = selectedUnitsData.map((u) => u.name).join(', ') || 'CDRRMO Response Team';
+
+      // ✅ Notify the reporter (NagaReady app)
       try {
-        const assignedResponderNames = selectedUnitsData.map(u => u.name).join(', ') || 'CDRRMO Response Team';
-
-        const reportsRef = collection(firestore, 'incident_reports');
-        const allReports = await getDocs(reportsRef);
+        const allReports = await getDocs(collection(firestore, 'incident_reports'));
         let reporterUserId: string | null = null;
 
         allReports.forEach((d) => {
@@ -1073,25 +743,20 @@ const DispatchResponders: React.FC<DispatchRespondersProps> = ({
             d.id === selectedIncidentData.id ||
             data.incidentId === selectedIncidentData.id ||
             data.reportId === selectedIncidentData.id;
-
-          if (matchesId) {
-            if (data.userId && data.userId !== 'eoc-user') {
-              reporterUserId = data.userId;
-            }
-          }
+          if (matchesId && data.userId && data.userId !== 'eoc-user') reporterUserId = data.userId;
         });
 
         if (reporterUserId) {
-          const userNotificationsRef = collection(firestore, 'user_notifications');
-          await setDoc(doc(userNotificationsRef), {
+          const message = `Your emergency report has been dispatched and assigned to ${assignedTeamNames}. Please wait for a responder to accept your request.`;
+          await setDoc(doc(collection(firestore, 'user_notifications')), {
             userId: reporterUserId,
             reportId: selectedIncidentData.id,
             title: '🚑 Report Dispatched',
-            message: `Your emergency report has been dispatched and assigned by ${assignedResponderNames}. Please wait for a responder to accept your request.`,
+            message,
             incidentType: selectedIncidentData.type || 'Unknown',
-            assignedResponders: selectedUnitsData.map(u => ({
+            assignedResponders: selectedUnitsData.map((u) => ({
               name: u.name,
-              role: u.role || '',
+              role: u.leaderName ? `Leader: ${u.leaderName}` : '',
               type: u.type || '',
               eta: u.eta || '',
             })),
@@ -1099,40 +764,28 @@ const DispatchResponders: React.FC<DispatchRespondersProps> = ({
             createdAt: serverTimestamp(),
             type: 'dispatch',
           });
-          console.log('✅ Dispatched notification sent to reporter userId:', reporterUserId);
 
-          await sendPushToUser(
-            reporterUserId,
-            '🚑 Report Dispatched',
-            `Your emergency report has been dispatched and assigned by ${assignedResponderNames}. Please wait for a responder to accept your request.`,
-            { reportId: selectedIncidentData.id, type: 'dispatch' }
-          );
+          await sendPushToUser(reporterUserId, '🚑 Report Dispatched', message, {
+            reportId: selectedIncidentData.id,
+            type: 'dispatch',
+          });
         } else {
-          console.warn(
-            '⚠️ No real reporter userId found (all matches were "eoc-user") for:',
-            selectedIncidentData.id
-          );
+          console.warn('⚠️ No real reporter userId found for:', selectedIncidentData.id);
         }
       } catch (notifError) {
         console.error('Error sending dispatched notification to reporter:', notifError);
       }
 
-      // ============================================================
-      // ✅ LOG TO DASHBOARD ACTIVITY FEED
-      // "Responder dispatched to incident"
-      // ============================================================
+      // ✅ Dashboard activity feed
       try {
         const type = normalizeIncidentType(selectedIncidentData.type, selectedIncidentData.specificType);
-        const responderNames = selectedUnitsData.map(u => u.name).join(', ');
         const location = selectedIncidentData.address || selectedIncidentData.location || 'unknown location';
-
         await logActivity({
           icon: 'send',
           tone: 'gold',
-          title: 'Responder dispatched',
-          meta: `${responderNames} ${selectedUnitsData.length > 1 ? 'were' : 'was'} dispatched to the ${type} incident at ${location}`,
+          title: 'Team dispatched',
+          meta: `${assignedTeamNames} ${selectedUnitsData.length > 1 ? 'were' : 'was'} dispatched to the ${type} incident at ${location}`,
         });
-        console.log('✅ Activity logged: Responder dispatched');
       } catch (logErr) {
         console.error('Failed to log dispatch activity:', logErr);
       }
@@ -1140,42 +793,39 @@ const DispatchResponders: React.FC<DispatchRespondersProps> = ({
       const dispatchedIncident = {
         ...selectedIncidentData,
         status: 'Dispatched',
-        dispatchedUnits: selectedUnitsData.map(u => u.name).join(', '),
+        dispatchedUnits: assignedTeamNames,
         dispatchTime: new Date().toLocaleString(),
         dispatched: true,
         isDispatched: true,
-        progressStep: 3
+        progressStep: 3,
       };
 
       localStorage.setItem('dispatchedIncident', JSON.stringify(dispatchedIncident));
-      
-      sessionStorage.setItem('selectedIncidentForMap', JSON.stringify({
-        id: selectedIncidentData.id,
-        lat: selectedIncidentData.lat || 10.3157,
-        lng: selectedIncidentData.lng || 123.8854,
-        title: selectedIncidentData.type,
-        description: selectedIncidentData.description,
-        location: selectedIncidentData.location,
-        severity: 'high'
-      }));
 
-      console.log('✅ Dispatched incident with status Dispatched:', dispatchedIncident);
-      
-      alert(`✅ Incident ${selectedIncidentData.id} has been dispatched!\n\nUnits: ${selectedUnitsData.map(u => u.name).join(', ')}\nETA: ${fastestETA} mins\n\n📱 Notifications sent to ${successfulNotifications} responder(s)`);
+      sessionStorage.setItem(
+        'selectedIncidentForMap',
+        JSON.stringify({
+          id: selectedIncidentData.id,
+          lat: selectedIncidentData.lat || 10.3157,
+          lng: selectedIncidentData.lng || 123.8854,
+          title: selectedIncidentData.type,
+          description: selectedIncidentData.description,
+          location: selectedIncidentData.location,
+          severity: 'high',
+        })
+      );
 
-      if (onDispatchComplete) {
-        console.log('📤 Calling onDispatchComplete...');
-        onDispatchComplete(dispatchedIncident);
-      }
+      alert(
+        `✅ Incident ${selectedIncidentData.id} has been dispatched!\n\nTeams: ${assignedTeamNames}\nETA: ${fastestETA} mins\n\n📱 Notifications sent to ${successfulNotifications} responder(s)`
+      );
+
+      if (onDispatchComplete) onDispatchComplete(dispatchedIncident);
 
       if (onNavigateToDashboard) {
-        console.log('📤 Calling onNavigateToDashboard...');
         onNavigateToDashboard();
       } else {
-        console.log('⚠️ onNavigateToDashboard not provided, using window.location');
         window.location.href = '/dashboard';
       }
-      
     } catch (error) {
       console.error('❌ Error during dispatch:', error);
       alert('❌ Failed to dispatch incident. Please try again.');
@@ -1186,8 +836,7 @@ const DispatchResponders: React.FC<DispatchRespondersProps> = ({
   };
 
   const getStatusColor = (status: string) => {
-    const statusLower = status.toLowerCase();
-    switch(statusLower) {
+    switch (status.toLowerCase()) {
       case 'waiting': return 'status-waiting';
       case 'verified': return 'status-verified';
       case 'units selected': return 'status-verified';
@@ -1209,11 +858,7 @@ const DispatchResponders: React.FC<DispatchRespondersProps> = ({
 
   const getDisplayType = (incident: Incident | undefined) => {
     if (!incident) return 'Unknown';
-    if (
-      incident.type === 'Other' &&
-      incident.specificType &&
-      String(incident.specificType).trim().length > 0
-    ) {
+    if (incident.type === 'Other' && incident.specificType && String(incident.specificType).trim().length > 0) {
       return `Others – ${incident.specificType}`;
     }
     return incident.type;
@@ -1224,14 +869,14 @@ const DispatchResponders: React.FC<DispatchRespondersProps> = ({
       <div className="dispatch-responders-page">
         <div className="loading-container" style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100%' }}>
           <div className="loading-spinner"></div>
-          <p style={{ marginLeft: '16px', color: '#6B7280' }}>Loading incidents and units...</p>
+          <p style={{ marginLeft: '16px', color: '#6B7280' }}>Loading incidents and teams...</p>
         </div>
       </div>
     );
   }
 
   const filterSelectStyle: React.CSSProperties = {
-    alignSelf: 'flex-start',   // stops it stretching to the column width
+    alignSelf: 'flex-start',
     width: '160px',
     padding: '2px 8px',
     borderRadius: '8px',
@@ -1262,7 +907,7 @@ const DispatchResponders: React.FC<DispatchRespondersProps> = ({
                       {selectedIncidentData.status}
                     </span>
                   </div>
-                  
+
                   <div className="details-main-layout">
                     <div className="details-info-section">
 
@@ -1274,7 +919,6 @@ const DispatchResponders: React.FC<DispatchRespondersProps> = ({
                           <span className="detail-value">{getDisplayType(selectedIncidentData)}</span>
                         </div>
 
-                        {/* ✅ Unit filter – beside the Incident Type column */}
                         <div className="detail-item">
                           <span className="detail-label">Unit Filter</span>
                           <select
@@ -1296,15 +940,11 @@ const DispatchResponders: React.FC<DispatchRespondersProps> = ({
                       <div className="detail-row">
                         <div className="detail-item">
                           <span className="detail-label">Reporter</span>
-                          <span className="detail-value">
-                            {selectedIncidentData.reporter?.fullName || 'None'}
-                          </span>
+                          <span className="detail-value">{selectedIncidentData.reporter?.fullName || 'None'}</span>
                         </div>
                         <div className="detail-item">
                           <span className="detail-label">Contact Number</span>
-                          <span className="detail-value">
-                            {selectedIncidentData.reporter?.phoneNumber || 'None'}
-                          </span>
+                          <span className="detail-value">{selectedIncidentData.reporter?.phoneNumber || 'None'}</span>
                         </div>
                         <div className="detail-item">
                           <span className="detail-label">Location</span>
@@ -1331,9 +971,7 @@ const DispatchResponders: React.FC<DispatchRespondersProps> = ({
                         </div>
                         <div className="detail-item">
                           <span className="detail-label">Casualty Information</span>
-                          <span className="detail-value">
-                            {getCasualtiesText(selectedIncidentData.casualties)}
-                          </span>
+                          <span className="detail-value">{getCasualtiesText(selectedIncidentData.casualties)}</span>
                         </div>
                       </div>
 
@@ -1347,8 +985,7 @@ const DispatchResponders: React.FC<DispatchRespondersProps> = ({
                         <div className="detail-item verified-by-block">
                           <span className="detail-label">Verified By</span>
                           <span className="detail-value">
-                            <i className="fa fa-shield-halved"></i>{' '}
-                            {selectedIncidentData.verifiedBy}
+                            <i className="fa fa-shield-halved"></i> {selectedIncidentData.verifiedBy}
                           </span>
                         </div>
                       </div>
@@ -1379,42 +1016,38 @@ const DispatchResponders: React.FC<DispatchRespondersProps> = ({
 
               <div className="units-grid">
                 {displayUnits.length === 0 ? (
-                  <div className="empty-units" style={{ 
-                    gridColumn: '1 / -1', 
-                    textAlign: 'center', 
-                    padding: '40px 20px',
-                    color: '#6B7280'
-                  }}>
+                  <div
+                    className="empty-units"
+                    style={{ gridColumn: '1 / -1', textAlign: 'center', padding: '40px 20px', color: '#6B7280' }}
+                  >
                     <i className="fa fa-users" style={{ fontSize: '36px', color: '#D1D5DB', marginBottom: '12px', display: 'block' }}></i>
-                    <p style={{ margin: 0, fontSize: '14px' }}>No responders available</p>
+                    <p style={{ margin: 0, fontSize: '14px' }}>No teams available</p>
                     <p style={{ margin: '4px 0 0 0', fontSize: '12px', color: '#9CA3AF' }}>
-                      {unitFilterMode === 'all'
-                        ? 'All responders are currently on active dispatch'
-                        : 'No available responder matches this filter'}
+                      {units.length === 0
+                        ? 'Create a team in the Create Team page first'
+                        : unitFilterMode === 'all'
+                        ? 'All teams are currently on active dispatch'
+                        : 'No available team matches this incident type'}
                     </p>
                   </div>
                 ) : (
                   displayUnits.map((unit) => (
-                    <div 
-                      key={unit.id} 
+                    <div
+                      key={unit.id}
                       className={`unit-card ${selectedUnits.includes(unit.id) ? 'selected' : ''}`}
                       onClick={() => handleUnitToggle(unit.id)}
                       style={isAlreadyDispatched ? { cursor: 'not-allowed', pointerEvents: 'none' } : undefined}
                     >
                       <div className="unit-checkbox">
-                        <input 
-                          type="checkbox" 
+                        <input
+                          type="checkbox"
                           checked={selectedUnits.includes(unit.id)}
                           disabled={isAlreadyDispatched}
                           onChange={() => {}}
                         />
                       </div>
                       <div className="unit-icon">
-                        {unit.profile ? (
-                          <img src={unit.profile} alt={unit.name} style={{ width: '32px', height: '32px', borderRadius: '50%', objectFit: 'cover' }} />
-                        ) : (
-                          <i className="fa fa-user-circle" style={{ fontSize: '28px' }}></i>
-                        )}
+                        <i className="fa fa-users" style={{ fontSize: '28px' }}></i>
                       </div>
                       <div className="unit-info">
                         <div className="unit-name">{unit.name}</div>
@@ -1422,11 +1055,10 @@ const DispatchResponders: React.FC<DispatchRespondersProps> = ({
                           <span className="unit-type">{unit.type}</span>
                         </div>
                         <span className="unit-capability">{unit.capability}</span>
-                        {unit.role && (
-                          <span className="unit-role" style={{ fontSize: '10px', color: '#6B7280', marginTop: '2px' }}>
-                            {unit.role} {unit.station && `• ${unit.station}`}
-                          </span>
-                        )}
+                        <span className="unit-role" style={{ fontSize: '10px', color: '#6B7280', marginTop: '2px' }}>
+                          {unit.leaderName ? `Leader: ${unit.leaderName}` : 'No leader'} • {(unit.memberIds || []).length} member
+                          {(unit.memberIds || []).length === 1 ? '' : 's'}
+                        </span>
                       </div>
                       <div className="unit-meta">
                         <span className="unit-availability available"><i className="fa fa-check-circle"></i> Available</span>
@@ -1438,27 +1070,25 @@ const DispatchResponders: React.FC<DispatchRespondersProps> = ({
             </div>
 
             {(availableUnits.length > 0 || isAlreadyDispatched) && (
-              <>
-                <button 
-                  className="dispatch-btn"
-                  onClick={handleDispatchAndNotify}
-                  disabled={isAlreadyDispatched || isDispatching || selectedUnitsData.length === 0}
-                  style={{
-                    opacity: (!isAlreadyDispatched && (isDispatching || selectedUnitsData.length === 0)) ? 0.6 : 1,
-                    cursor: (isAlreadyDispatched || isDispatching || selectedUnitsData.length === 0) ? 'not-allowed' : 'pointer',
-                    ...(isAlreadyDispatched ? { background: '#16A34A', color: '#FFFFFF' } : {}),
-                  }}
-                >
-                  {isAlreadyDispatched ? (
-                    <>Dispatched ✓</>
-                  ) : (
-                    <>
-                      <i className="fa fa-rocket"></i> 
-                      {isDispatching ? 'Dispatching...' : 'Dispatch & Notify'}
-                    </>
-                  )}
-                </button>
-              </>
+              <button
+                className="dispatch-btn"
+                onClick={handleDispatchAndNotify}
+                disabled={isAlreadyDispatched || isDispatching || selectedUnitsData.length === 0}
+                style={{
+                  opacity: !isAlreadyDispatched && (isDispatching || selectedUnitsData.length === 0) ? 0.6 : 1,
+                  cursor: isAlreadyDispatched || isDispatching || selectedUnitsData.length === 0 ? 'not-allowed' : 'pointer',
+                  ...(isAlreadyDispatched ? { background: '#16A34A', color: '#FFFFFF' } : {}),
+                }}
+              >
+                {isAlreadyDispatched ? (
+                  <>Dispatched ✓</>
+                ) : (
+                  <>
+                    <i className="fa fa-rocket"></i>
+                    {isDispatching ? 'Dispatching...' : 'Dispatch & Notify'}
+                  </>
+                )}
+              </button>
             )}
           </>
         )}

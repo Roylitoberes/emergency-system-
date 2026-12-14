@@ -75,9 +75,63 @@ export interface ReportDetails {
   photoUrls: string[];
 }
 
+// --- Patient Assessment (submitted from the responder mobile app) ---
+export interface PatientVital {
+  time: string;
+  breathing: string;
+  pulse: string;
+  consciousLevel: string;
+  observations: string;
+}
+
+export interface PatientInjuryLocation {
+  bodySide: string;
+  bodyPart: string;
+  details: string;
+}
+
+export interface PatientDetails {
+  reportId: string;
+  incidentId: string;
+  date: string;
+  location: string;
+  timeIn: string;
+  familyName: string;
+  givenName: string;
+  sex: string;
+  dob: string;
+  age: string;
+  address: string;
+  telephone: string;
+  allergies: string;
+  medications: string;
+  whatHappened: string;
+  witFamily: string;
+  witGiven: string;
+  witPhone: string;
+  history: string[];
+  mediAlert: string;
+  historyOther: string;
+  vitals: PatientVital[];
+  injuries: string[];
+  injuryLocations: PatientInjuryLocation[];
+  treatment: string;
+  refused: string;
+  refusedWitness: string;
+  discharge: string;
+  dischargeOther: string;
+  firstAider: string;
+  timeOut: string;
+  drRn: string;
+  submittedAt: string;
+}
+
+type ReportTypeName = 'Final Incident Report' | 'Patient Assessment';
+
 interface ReportCase {
   id: string;
   originalId: number;
+  reportType: ReportTypeName;
   type: string;
   location: string;
   reportedBy: string;
@@ -94,7 +148,8 @@ interface ReportCase {
   casualties: string;
   evidence: number;
   remarks: string;
-  details: ReportDetails;
+  details: ReportDetails | null;
+  patient: PatientDetails | null;
 }
 
 const STATUS_LABEL: Record<string, string> = {
@@ -106,6 +161,41 @@ const STATUS_LABEL: Record<string, string> = {
 };
 
 const CHECK_IN_OPTIONS = ['Base', 'Camp', 'Staging Area', 'ICP'];
+
+// Patient assessment form options (same as the mobile app)
+const MEDICAL_HISTORY = [
+  'Not Known',
+  'Nil',
+  'Other',
+  'Asthma',
+  'Epilepsy',
+  'Cardiac',
+  'Hypertension',
+  'Diabetic',
+  'Loss of Consciousness',
+  'Medi Alert',
+];
+
+const INJURY_TYPES: [string, string][] = [
+  ['Abrasion', 'A'],
+  ['Bleeding', 'Bl'],
+  ['Burns', 'Bu'],
+  ['Contusion', 'C'],
+  ['Deformity', 'D'],
+  ['Fracture', 'F'],
+  ['Laceration', 'L'],
+  ['Pain', 'P'],
+  ['Swelling', 'S'],
+  ['Tenderness', 'T'],
+];
+
+const DISCHARGE_OPTIONS = [
+  'Ambulance',
+  'Sent to Hospital',
+  'Sent Home',
+  'Returned to Work',
+  'Other',
+];
 
 // Number of reports shown per page
 const PAGE_SIZE = 10;
@@ -124,6 +214,12 @@ const TYPE_FILTERS = [
   'Accident',
 ];
 const TYPE_FILTER_OPTIONS = [...TYPE_FILTERS, 'Other'];
+
+// --- Report type filter (dropdown) ---
+const REPORT_TYPE_OPTIONS: ReportTypeName[] = [
+  'Final Incident Report',
+  'Patient Assessment',
+];
 
 const TYPE_MATCHERS: Record<string, (t: string) => boolean> = {
   'Flood Rescue': (t) => t.includes('flood') && t.includes('rescue'),
@@ -445,10 +541,9 @@ const ResponderFinalReportForm: React.FC<{ d: ReportDetails }> = ({ d }) => {
         <FormCell label="Incident Location" value={d.incidentLocation} wide />
       </FormSection>
 
-      <FormSection n={2} title="Responder information" cols={3}>
+      <FormSection n={2} title="Responder information" cols={2}>
         <FormCell label="Responder / Team Leader" value={d.responderName} />
         <FormCell label="Agency / Office" value={d.agency} />
-        <FormCell label="No. of Personnel" value={d.personnelCount} />
         <FormCell label="Contact Details" value={d.contactDetails} wide />
       </FormSection>
 
@@ -554,6 +649,149 @@ const ResponderFinalReportForm: React.FC<{ d: ReportDetails }> = ({ d }) => {
 };
 
 // ============================================================
+// Patient Assessment — on-screen form
+// ============================================================
+const PatientReportForm: React.FC<{ p: PatientDetails }> = ({ p }) => {
+  const historyOn = (o: string) => p.history.some((h) => sameText(h, o));
+  const injuryOn = (o: string) => p.injuries.some((h) => sameText(h, o));
+
+  return (
+    <div className="frd-doc">
+      <header className="frd-title-bar">
+        <div>
+          <div className="frd-org">NAGA READY · CDRRMO — Naga City</div>
+          <h4 className="frd-title">Workplace Patient Report</h4>
+          <span className="frd-type-label">PATIENT REPORT · CONFIDENTIAL</span>
+        </div>
+        <span className="frd-tag">{p.reportId}</span>
+      </header>
+
+      <FormSection n={1} title="Incident information" cols={3}>
+        <FormCell label="Date" value={p.date} />
+        <FormCell label="Workplace / Location" value={p.location} />
+        <FormCell label="Time In" value={p.timeIn} />
+      </FormSection>
+
+      <FormSection n={2} title="Patient information" cols={4}>
+        <FormCell label="Patient's Family Name" value={p.familyName} />
+        <FormCell label="Given Name" value={p.givenName} />
+        <FormCell label="Sex" value={p.sex} />
+        <FormCell label="DOB" value={p.dob} />
+        <FormCell label="Patient's Address" value={p.address} />
+        <FormCell label="Age" value={p.age} />
+        <FormCell label="Telephone" value={p.telephone} />
+      </FormSection>
+
+      <FormSection n={3} title="Medical information" cols={2}>
+        <FormCell label="Allergies?" value={p.allergies} />
+        <FormCell label="Medications?" value={p.medications} />
+        <FormCell
+          label="What happened? How, where and when?"
+          value={p.whatHappened}
+          wide
+        />
+      </FormSection>
+
+      <FormSection n={4} title="Witness information" cols={3}>
+        <FormCell label="Witness Family Name" value={p.witFamily} />
+        <FormCell label="Given Names" value={p.witGiven} />
+        <FormCell label="Telephone" value={p.witPhone} />
+      </FormSection>
+
+      <section className="frd-section">
+        <h5 className="frd-section-head">5. Past medical history</h5>
+        <div className="frd-checks">
+          {MEDICAL_HISTORY.map((o) => (
+            <FormCheck key={o} label={o} checked={historyOn(o)} />
+          ))}
+        </div>
+        <div className="frd-grid" style={{ ['--cols' as any]: 2 } as React.CSSProperties}>
+          <FormCell label="Medi Alert – What?" value={p.mediAlert} />
+          <FormCell label="Other – Specify" value={p.historyOther} />
+        </div>
+      </section>
+
+      <FormSection n={6} title="Vital signs monitoring" cols={5}>
+        {p.vitals.length === 0 && (
+          <FormCell label="Vital signs" value="" wide />
+        )}
+        {p.vitals.map((v, i) => (
+          <React.Fragment key={i}>
+            <FormCell label={`Time (${i + 1})`} value={v.time} />
+            <FormCell label="Breathing" value={v.breathing} />
+            <FormCell label="Pulse" value={v.pulse} />
+            <FormCell label="Conscious Level" value={v.consciousLevel} />
+            <FormCell label="Other Observations" value={v.observations} />
+          </React.Fragment>
+        ))}
+      </FormSection>
+
+      <section className="frd-section">
+        <h5 className="frd-section-head">7. Injury assessment</h5>
+        <div className="frd-checks">
+          {INJURY_TYPES.map(([name, code]) => (
+            <FormCheck
+              key={name}
+              label={`${code} — ${name}`}
+              checked={injuryOn(name)}
+            />
+          ))}
+        </div>
+        <div className="frd-grid" style={{ ['--cols' as any]: 3 } as React.CSSProperties}>
+          {p.injuryLocations.length === 0 && (
+            <FormCell label="Body Injury Location" value="" wide />
+          )}
+          {p.injuryLocations.map((l, i) => (
+            <React.Fragment key={i}>
+              <FormCell label="Body Side" value={l.bodySide} />
+              <FormCell label="Injured Body Part" value={l.bodyPart} />
+              <FormCell label="Injury Details" value={l.details} />
+            </React.Fragment>
+          ))}
+        </div>
+      </section>
+
+      <FormSection n={8} title="Treatment" cols={1}>
+        <FormCell label="Treatment" value={p.treatment} />
+      </FormSection>
+
+      <FormSection n={9} title="Refused treatment" cols={2}>
+        <FormCell label="Refused Treatment?" value={p.refused} />
+        <FormCell label="Witness" value={p.refusedWitness} />
+      </FormSection>
+
+      <section className="frd-section">
+        <h5 className="frd-section-head">10. Discharge information</h5>
+        <div className="frd-checks">
+          {DISCHARGE_OPTIONS.map((o) => (
+            <FormCheck
+              key={o}
+              label={o === 'Other' && p.dischargeOther ? `Other: ${p.dischargeOther}` : o}
+              checked={sameText(p.discharge, o)}
+            />
+          ))}
+        </div>
+      </section>
+
+      <FormSection n={11} title="Personnel information" cols={4}>
+        <FormCell label="First Aider Name" value={p.firstAider} />
+        <div className="frd-cell">
+          <span className="frd-label">Signature</span>
+          <span className="frd-sign" />
+        </div>
+        <FormCell label="Time Out" value={p.timeOut} />
+        <FormCell label="DR. or RN." value={p.drRn} />
+      </FormSection>
+
+      <FormSection n={12} title="Submitted" cols={2}>
+        <FormCell label="Report ID" value={p.reportId} />
+        <FormCell label="Date & Time Submitted" value={p.submittedAt} />
+      </FormSection>
+    </div>
+  );
+};
+
+// ============================================================
 // Print-only layout (used when you click Download / Print).
 // Hidden on screen; the CSS shows it only in print / Save as PDF.
 // ============================================================
@@ -575,15 +813,16 @@ const PrintSection: React.FC<{
   n: number;
   title: string;
   cols?: number;
+  template?: string;
   children: React.ReactNode;
-}> = ({ n, title, cols = 4, children }) => (
+}> = ({ n, title, cols = 4, template, children }) => (
   <section className="frp-section">
     <h5 className="frp-head">
       {n}. {title}
     </h5>
     <div
       className="frp-grid"
-      style={{ gridTemplateColumns: `repeat(${cols}, 1fr)` }}
+      style={{ gridTemplateColumns: template ?? `repeat(${cols}, 1fr)` }}
     >
       {children}
     </div>
@@ -614,7 +853,11 @@ const PrintReport: React.FC<{ d: ReportDetails }> = ({ d }) => {
         <div className="frp-sub">EMERGENCY RESPONSE OPERATIONS RECORD</div>
       </header>
 
-      <PrintSection n={1} title="Incident information">
+      <PrintSection
+        n={1}
+        title="Incident information"
+        template="1fr 1.9fr 1fr 1.2fr"
+      >
         <PrintCell
           label={d.isLoRa ? 'Vehicle Name' : 'Incident / Event'}
           value={d.incidentEvent}
@@ -632,11 +875,10 @@ const PrintReport: React.FC<{ d: ReportDetails }> = ({ d }) => {
         />
       </PrintSection>
 
-      <PrintSection n={2} title="Responder information" cols={3}>
+      <PrintSection n={2} title="Responder information" cols={2}>
         <PrintCell label="Responder / Team Leader" value={d.responderName} />
         <PrintCell label="Agency / Office" value={d.agency} />
-        <PrintCell label="No. of Personnel" value={d.personnelCount} />
-        <PrintCell label="Contact Details" value={d.contactDetails} span={3} />
+        <PrintCell label="Contact Details" value={d.contactDetails} span={2} />
       </PrintSection>
 
       <section className="frp-section">
@@ -688,29 +930,36 @@ const PrintReport: React.FC<{ d: ReportDetails }> = ({ d }) => {
         <PrintCell label="Final Outcome" value="RESOLVED" span={4} />
       </PrintSection>
 
-      <section className="frp-section">
+      <section
+        className={`frp-section frp-photos ${
+          d.photoUrls.length > 0 ? 'has-photos' : 'no-photos'
+        }`}
+      >
         <h5 className="frp-head">6. Incident photos</h5>
-        <div className="frp-photo-box">
-          {d.photoUrls.length > 0 ? (
-            d.photoUrls.map((url, i) => (
-              <div className="frp-photo-item" key={url}>
+        {d.photoUrls.length > 0 ? (
+          <div
+            className="frp-photo-box"
+            style={{
+              gridTemplateColumns: `repeat(${
+                d.photoUrls.length === 1 ? 1 : d.photoUrls.length > 4 ? 3 : 2
+              }, minmax(0, 1fr))`,
+            }}
+          >
+            {d.photoUrls.map((url, i) => (
+              <figure className="frp-photo-item" key={url}>
                 <img src={url} alt={`Incident photo ${i + 1}`} />
-                <div className="frp-photo-text">
-                  <strong>
-                    INCIDENT EVIDENCE
-                    {d.photoUrls.length > 1 ? ` ${i + 1}` : ''}
-                  </strong>
-                  <span>Photo attached to the responder final report.</span>
-                  <em>Evidence image retained with the incident record.</em>
-                </div>
-              </div>
-            ))
-          ) : (
-            <div className="frp-photo-text">
-              <span>No photos attached.</span>
-            </div>
-          )}
-        </div>
+                <figcaption>
+                  INCIDENT EVIDENCE
+                  {d.photoUrls.length > 1 ? ` ${i + 1}` : ''}
+                </figcaption>
+              </figure>
+            ))}
+          </div>
+        ) : (
+          <div className="frp-photo-box empty">
+            <span>No photos attached.</span>
+          </div>
+        )}
       </section>
 
       <PrintSection n={7} title="Submitted by" cols={3}>
@@ -730,9 +979,248 @@ const PrintReport: React.FC<{ d: ReportDetails }> = ({ d }) => {
   );
 };
 
+// ============================================================
+// Patient Assessment — print layout (mirrors the paper
+// "CONFIDENTIAL Workplace Patient Report" form)
+// ============================================================
+const PCell: React.FC<{
+  label: string;
+  value?: string;
+  flex?: number;
+  tall?: boolean;
+}> = ({ label, value, flex = 1, tall }) => (
+  <div className={`fpp-c ${tall ? 'tall' : ''}`} style={{ flex }}>
+    <span className="fpp-l">{label}</span>
+    <span className="fpp-v">{value && value.trim() ? value : ''}</span>
+  </div>
+);
+
+const PBox: React.FC<{ checked: boolean; label: string }> = ({
+  checked,
+  label,
+}) => (
+  <span className="fpp-chk">
+    <span className="fpp-bx">{checked ? '✓' : ''}</span>
+    {label}
+  </span>
+);
+
+const BodyFigure: React.FC<{ back?: boolean }> = ({ back }) => (
+  <svg
+    viewBox="0 0 60 130"
+    width="46"
+    height="100"
+    fill="none"
+    stroke="#000"
+    strokeWidth="1.2"
+    strokeLinejoin="round"
+  >
+    <circle cx="30" cy="9" r="7" />
+    <path d="M26 16 L26 20 L14 24 L9 58 L15 60 L19 38 L20 70 L20 124 L28 124 L30 80 L32 124 L40 124 L40 70 L41 38 L45 60 L51 58 L46 24 L34 20 L34 16" />
+    {back && <line x1="30" y1="20" x2="30" y2="72" />}
+  </svg>
+);
+
+const PatientPrintReport: React.FC<{ p: PatientDetails }> = ({ p }) => {
+  const historyOn = (o: string) => p.history.some((h) => sameText(h, o));
+  const injuryOn = (o: string) => p.injuries.some((h) => sameText(h, o));
+
+  // Always show at least 4 vital-sign rows, like the paper form
+  const vitalRows: PatientVital[] = [
+    ...p.vitals,
+    ...Array.from({ length: Math.max(0, 4 - p.vitals.length) }, () => ({
+      time: '',
+      breathing: '',
+      pulse: '',
+      consciousLevel: '',
+      observations: '',
+    })),
+  ];
+
+  const refusedText = [p.refused, p.refusedWitness].filter(Boolean).join(' — ');
+
+  return (
+    <div className="fpp-doc">
+      {/* Header */}
+      <div className="fpp-header">
+        <div className="fpp-header-left">
+          <div className="fpp-org">NAGA READY | CDRRMO</div>
+          <div className="fpp-label-tag">PATIENT REPORT</div>
+        </div>
+        <div className="fpp-header-center">
+          <div className="fpp-conf">CONFIDENTIAL</div>
+          <div className="fpp-ttl">Workplace Patient Report</div>
+          <div className="fpp-hot">
+            Hotline # 489-4155 &nbsp;&nbsp; Cellphone # 09163614638 / 09084137220
+          </div>
+        </div>
+        <div className="fpp-header-right">
+          <span className="fpp-l">Report ID</span>
+          <span className="fpp-v">{p.reportId}</span>
+        </div>
+      </div>
+
+      <div className="fpp-form">
+        <div className="fpp-row">
+          <PCell label="Date" value={p.date} flex={1.2} />
+          <PCell label="Workplace / Location" value={p.location} flex={3} />
+          <PCell label="Time In" value={p.timeIn} flex={1} />
+        </div>
+
+        <div className="fpp-row">
+          <PCell label="Patient's Family Name" value={p.familyName} flex={3} />
+          <PCell label="Given Name" value={p.givenName} flex={3} />
+          <PCell label="Sex" value={p.sex} flex={1} />
+          <PCell label="DOB" value={p.dob} flex={1.4} />
+        </div>
+
+        <div className="fpp-row">
+          <PCell label="Patient's Address" value={p.address} flex={5} />
+          <PCell label="Age" value={p.age} flex={0.8} />
+          <PCell label="Telephone" value={p.telephone} flex={2} />
+        </div>
+
+        <div className="fpp-row">
+          <PCell label="Allergies?" value={p.allergies} flex={2} />
+          <PCell label="Medications?" value={p.medications} flex={3} />
+        </div>
+
+        <div className="fpp-row">
+          <PCell
+            label="What happened? How, where and when?"
+            value={p.whatHappened}
+            tall
+          />
+        </div>
+
+        <div className="fpp-row">
+          <PCell label="Witness Family Name" value={p.witFamily} flex={3} />
+          <PCell label="Given Names" value={p.witGiven} flex={3} />
+          <PCell label="Telephone" value={p.witPhone} flex={2} />
+        </div>
+
+        {/* Past medical history */}
+        <div className="fpp-row fpp-hist">
+          <div className="fpp-hist-label">Past Medical History</div>
+          <div className="fpp-hist-grid">
+            {MEDICAL_HISTORY.map((o) => (
+              <PBox
+                key={o}
+                checked={historyOn(o)}
+                label={
+                  o === 'Medi Alert' && p.mediAlert
+                    ? `Medi Alert – What: ${p.mediAlert}`
+                    : o === 'Other' && p.historyOther
+                    ? `Other: ${p.historyOther}`
+                    : o
+                }
+              />
+            ))}
+          </div>
+        </div>
+
+        {/* Vital signs */}
+        <table className="fpp-vitals">
+          <thead>
+            <tr>
+              <th style={{ width: '14%' }}>Time</th>
+              <th style={{ width: '14%' }}>Breathing</th>
+              <th style={{ width: '12%' }}>Pulse</th>
+              <th style={{ width: '20%' }}>
+                Conscious level
+                <small>Alert · Voice · Pain · Unconscious</small>
+              </th>
+              <th>Other Observations</th>
+            </tr>
+          </thead>
+          <tbody>
+            {vitalRows.map((v, i) => (
+              <tr key={i}>
+                <td>{v.time}</td>
+                <td>{v.breathing}</td>
+                <td>{v.pulse}</td>
+                <td>{v.consciousLevel}</td>
+                <td>{v.observations}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+
+        {/* Injury assessment + treatment */}
+        <div className="fpp-injury">
+          <div className="fpp-inj-list">
+            {INJURY_TYPES.map(([name, code]) => (
+              <div className="fpp-inj-item" key={name}>
+                <span className="fpp-bx sm">{injuryOn(name) ? '✓' : ''}</span>
+                <b>{code}</b> {name.toLowerCase()}
+              </div>
+            ))}
+          </div>
+          <div className="fpp-inj-figs">
+            <div className="fpp-figs">
+              <BodyFigure />
+              <BodyFigure back />
+            </div>
+            {p.injuryLocations.some((l) => l.bodyPart || l.bodySide) && (
+              <div className="fpp-inj-locs">
+                {p.injuryLocations
+                  .filter((l) => l.bodyPart || l.bodySide)
+                  .map((l, i) => (
+                    <div key={i}>
+                      {[l.bodySide, l.bodyPart].filter(Boolean).join(' – ')}
+                      {l.details ? `: ${l.details}` : ''}
+                    </div>
+                  ))}
+              </div>
+            )}
+          </div>
+          <div className="fpp-treat">
+            <span className="fpp-l">Treatment</span>
+            <div className="fpp-treat-text">{p.treatment}</div>
+          </div>
+        </div>
+
+        <div className="fpp-row">
+          <PCell label="Refused Treatment: witness & signature" value={refusedText} />
+        </div>
+
+        <div className="fpp-row fpp-dis">
+          <span className="fpp-l big">Discharged How?</span>
+          {DISCHARGE_OPTIONS.map((o) => (
+            <PBox
+              key={o}
+              checked={sameText(p.discharge, o)}
+              label={o === 'Other' && p.dischargeOther ? `Other: ${p.dischargeOther}` : o}
+            />
+          ))}
+        </div>
+
+        <div className="fpp-row">
+          <PCell label="First Aider Name & Signature" value={p.firstAider} flex={3} />
+          <PCell label="Patient Signature" flex={3} />
+          <PCell label="Time Out" value={p.timeOut} flex={1.4} />
+        </div>
+
+        <div className="fpp-row">
+          <PCell label="DR. or RN." value={p.drRn} />
+        </div>
+      </div>
+
+      <footer className="fpp-footer">
+        <span>
+          {p.reportId} · Submitted {p.submittedAt}
+        </span>
+        <span>NAGA READY · CDRRMO — CONFIDENTIAL PATIENT RECORD</span>
+      </footer>
+    </div>
+  );
+};
+
 const FinalReports: React.FC<FinalReportsProps> = () => {
   const [firestoreCases, setFirestoreCases] = useState<ReportCase[]>([]);
+  const [patientCases, setPatientCases] = useState<ReportCase[]>([]);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [patientLoading, setPatientLoading] = useState<boolean>(true);
   const [view, setView] = useState<'list' | 'detail'>('list');
 
   // Filter states
@@ -740,6 +1228,7 @@ const FinalReports: React.FC<FinalReportsProps> = () => {
   const [singleDate, setSingleDate] = useState<string>('');
   const [showCustomPicker, setShowCustomPicker] = useState<boolean>(false);
   const [typeFilter, setTypeFilter] = useState<string>('');
+  const [reportTypeFilter, setReportTypeFilter] = useState<string>(''); // NEW
   const [searchTerm, setSearchTerm] = useState<string>('');
 
   // Pagination
@@ -979,6 +1468,7 @@ const FinalReports: React.FC<FinalReportsProps> = () => {
               // formatted report ID in the pass below.
               id: doc.id,
               originalId: numericId,
+              reportType: 'Final Incident Report' as ReportTypeName,
               type: d.incidentType || d.incidentName || 'Unknown Incident',
               location:
                 d.location || d.incidentLocation || 'Unknown location',
@@ -1004,6 +1494,7 @@ const FinalReports: React.FC<FinalReportsProps> = () => {
                 : 0,
               remarks: d.remarks || d.additionalNotes || '',
               details,
+              patient: null,
             };
           });
 
@@ -1022,7 +1513,13 @@ const FinalReports: React.FC<FinalReportsProps> = () => {
                 len++;
               } while (seen.has(rid) && len <= c.id.length);
               seen.add(rid);
-              return { ...c, id: rid, details: { ...c.details, reportId: rid } };
+              return {
+                ...c,
+                id: rid,
+                details: c.details
+                  ? { ...c.details, reportId: rid }
+                  : c.details,
+              };
             });
 
           setFirestoreCases(finalCases);
@@ -1041,9 +1538,158 @@ const FinalReports: React.FC<FinalReportsProps> = () => {
     return () => unsubscribe();
   }, []);
 
+  // Patient Assessments submitted from the responder mobile app
+  useEffect(() => {
+    let unsubscribe = () => {};
+    try {
+      const q = query(
+        collection(db, 'patient_assessments'),
+        orderBy('submittedAt', 'desc')
+      );
+
+      unsubscribe = onSnapshot(
+        q,
+        (snapshot) => {
+          const str = (v: any) =>
+            v === undefined || v === null ? '' : String(v);
+          const arr = (v: any): any[] => (Array.isArray(v) ? v : []);
+
+          const loaded: ReportCase[] = snapshot.docs.map((doc) => {
+            const d: any = doc.data({ serverTimestamps: 'estimate' });
+
+            const submittedDate: Date | null =
+              toDateSafe(d.submittedAt) || toDateSafe(d.createdAt);
+
+            const info = d.incidentInfo || {};
+            const pat = d.patient || {};
+            const med = d.medical || {};
+            const wit = d.witness || {};
+            const hist = d.pastMedicalHistory || {};
+            const inj = d.injuryAssessment || {};
+            const refused = d.refusedTreatment || {};
+            const dis = d.discharge || {};
+            const pers = d.personnel || {};
+
+            const patient: PatientDetails = {
+              reportId: '',
+              incidentId: str(d.incidentId || doc.id),
+              date: str(info.date) || fmtDate(submittedDate),
+              location: str(info.location),
+              timeIn: str(info.timeIn),
+              familyName: str(pat.familyName),
+              givenName: str(pat.givenName),
+              sex: str(pat.sex),
+              dob: str(pat.dob),
+              age: str(pat.age),
+              address: str(pat.address),
+              telephone: str(pat.telephone),
+              allergies: str(med.allergies),
+              medications: str(med.medications),
+              whatHappened: str(med.whatHappened),
+              witFamily: str(wit.familyName),
+              witGiven: str(wit.givenNames),
+              witPhone: str(wit.telephone),
+              history: arr(hist.conditions).map(String),
+              mediAlert: str(hist.mediAlert),
+              historyOther: str(hist.other),
+              vitals: arr(d.vitalSigns).map((v: any) => ({
+                time: str(v?.time),
+                breathing: str(v?.breathing),
+                pulse: str(v?.pulse),
+                consciousLevel: str(v?.consciousLevel),
+                observations: str(v?.observations),
+              })),
+              injuries: arr(inj.classifications).map(String),
+              injuryLocations: arr(inj.locations).map((l: any) => ({
+                bodySide: str(l?.bodySide),
+                bodyPart: str(l?.bodyPart),
+                details: str(l?.details),
+              })),
+              treatment: str(d.treatment),
+              refused: str(refused.refused),
+              refusedWitness: str(refused.witness),
+              discharge: str(dis.method),
+              dischargeOther: str(dis.other),
+              firstAider: str(pers.firstAiderName),
+              timeOut: str(pers.timeOut),
+              drRn: str(pers.drOrRn),
+              submittedAt: fmtDateTime(submittedDate),
+            };
+
+            const patientName = [pat.givenName, pat.familyName]
+              .filter(Boolean)
+              .join(' ');
+
+            return {
+              id: doc.id,
+              originalId:
+                Number(String(d.incidentId || '').replace(/\D/g, '')) || 0,
+              reportType: 'Patient Assessment' as ReportTypeName,
+              type: 'Medical',
+              location: patient.location || 'Unknown location',
+              reportedBy: 'Responder',
+              responder: patient.firstAider || 'Unassigned',
+              datetime: fmtDateTime(submittedDate),
+              rawDate: submittedDate ?? new Date(0),
+              status: 'ready' as const,
+              dispatch: '—',
+              arrival: '—',
+              resolution: '—',
+              description: patient.whatHappened || 'No description provided.',
+              actions: patient.treatment || '—',
+              resources: '—',
+              casualties: patientName || '—',
+              evidence: 0,
+              remarks: '',
+              details: null,
+              patient,
+            };
+          });
+
+          // Unique, readable ID: PA-YYYYMMDD-XXXXXX
+          const seen = new Set<string>();
+          const result = loaded
+            .sort((a, b) => b.rawDate.getTime() - a.rawDate.getTime())
+            .map((c) => {
+              const ymd = toPHYMD(c.rawDate).replace(/-/g, '');
+              let len = 6;
+              let rid = '';
+              do {
+                rid = `PA-${ymd}-${c.id.slice(0, len).toUpperCase()}`;
+                len++;
+              } while (seen.has(rid) && len <= c.id.length);
+              seen.add(rid);
+              return {
+                ...c,
+                id: rid,
+                patient: c.patient ? { ...c.patient, reportId: rid } : c.patient,
+              };
+            });
+
+          setPatientCases(result);
+          setPatientLoading(false);
+        },
+        (err) => {
+          console.error('Failed to load patient_assessments:', err);
+          setPatientLoading(false);
+        }
+      );
+    } catch (e) {
+      console.error('Error setting up patient_assessments listener:', e);
+      setPatientLoading(false);
+    }
+
+    return () => unsubscribe();
+  }, []);
+
+  const loading = isLoading || patientLoading;
+
   const mappedIncidents: ReportCase[] = useMemo(
-    () => firestoreCases,
-    [firestoreCases]
+    () =>
+      [...firestoreCases, ...patientCases].sort(
+        (a, b) => b.rawDate.getTime() - a.rawDate.getTime()
+      ),
+    [firestoreCases, patientCases]
   );
 
   const [selectedId, setSelectedId] = useState<string>(
@@ -1099,7 +1745,12 @@ const FinalReports: React.FC<FinalReportsProps> = () => {
           .toLowerCase()
           .includes(term.toLowerCase());
 
+      // Incident type dropdown
       const matchesCategory = matchesTypeFilter(i.type, typeFilter);
+
+      // Report type dropdown (NEW)
+      const matchesReportType =
+        !reportTypeFilter || i.reportType === reportTypeFilter;
 
       let matchesDate = true;
       if (singleDate) {
@@ -1115,9 +1766,9 @@ const FinalReports: React.FC<FinalReportsProps> = () => {
         }
       }
 
-      return matchesTerm && matchesCategory && matchesDate;
+      return matchesTerm && matchesCategory && matchesReportType && matchesDate;
     });
-  }, [mappedIncidents, searchTerm, typeFilter, singleDate]);
+  }, [mappedIncidents, searchTerm, typeFilter, reportTypeFilter, singleDate]);
 
   // --- Pagination (10 per page) ---
   const totalPages = Math.max(
@@ -1134,7 +1785,7 @@ const FinalReports: React.FC<FinalReportsProps> = () => {
   // Return to page 1 whenever a filter changes
   useEffect(() => {
     setPage(1);
-  }, [searchTerm, typeFilter, singleDate]);
+  }, [searchTerm, typeFilter, reportTypeFilter, singleDate]);
 
   const handleSelectIncident = (id: string) => {
     setSelectedId(id);
@@ -1151,7 +1802,7 @@ const FinalReports: React.FC<FinalReportsProps> = () => {
   if (view === 'list') {
     return (
       <div className="fr-page">
-        {/* Top bar: title + filter dropdown + search + date, all on one line */}
+        {/* Top bar: title + 2 filter dropdowns + search + date, all on one line */}
         <div className="fr-topbar">
           <div className="fr-topbar-title-group">
             <div className="fr-topbar-title-row">
@@ -1161,14 +1812,30 @@ const FinalReports: React.FC<FinalReportsProps> = () => {
           </div>
 
           <div className="fr-toolbar">
+            {/* Incident type filter */}
             <select
               className="fr-select"
               value={typeFilter}
               onChange={(e) => setTypeFilter(e.target.value)}
               aria-label="Filter by incident type"
             >
-              <option value="">All types</option>
+              <option value="">All Incident Type</option>
               {TYPE_FILTER_OPTIONS.map((o) => (
+                <option key={o} value={o}>
+                  {o}
+                </option>
+              ))}
+            </select>
+
+            {/* Report type filter (NEW) */}
+            <select
+              className="fr-select"
+              value={reportTypeFilter}
+              onChange={(e) => setReportTypeFilter(e.target.value)}
+              aria-label="Filter by report type"
+            >
+              <option value="">All Reports Type</option>
+              {REPORT_TYPE_OPTIONS.map((o) => (
                 <option key={o} value={o}>
                   {o}
                 </option>
@@ -1244,6 +1911,7 @@ const FinalReports: React.FC<FinalReportsProps> = () => {
           >
             <div className="fr-table-head" role="row">
               <span role="columnheader">Report ID</span>
+              <span role="columnheader">Report Type</span>
               <span role="columnheader">Incident</span>
               <span role="columnheader">Location</span>
               <span role="columnheader" className="hide-md">Responder</span>
@@ -1252,11 +1920,11 @@ const FinalReports: React.FC<FinalReportsProps> = () => {
               <span />
             </div>
 
-            {isLoading && (
+            {loading && (
               <div className="fr-empty-msg">Loading reports…</div>
             )}
 
-            {!isLoading &&
+            {!loading &&
               pagedIncidents.map((inc) => (
                 <div
                   key={inc.id}
@@ -1275,6 +1943,17 @@ const FinalReports: React.FC<FinalReportsProps> = () => {
                     <span className={`fr-dot status-${inc.status}`} />
                     <span className="fr-li-id" title={inc.id}>
                       {inc.id}
+                    </span>
+                  </div>
+
+                  <div className="fr-c" role="cell">
+                    <span
+                      className={`fr-rt-badge ${
+                        inc.reportType === 'Patient Assessment' ? 'patient' : 'final'
+                      }`}
+                      title={inc.reportType}
+                    >
+                      {inc.reportType}
                     </span>
                   </div>
 
@@ -1313,7 +1992,7 @@ const FinalReports: React.FC<FinalReportsProps> = () => {
                 </div>
               ))}
 
-            {!isLoading && filteredIncidents.length === 0 && (
+            {!loading && filteredIncidents.length === 0 && (
               <div className="fr-empty-msg">
                 No final reports found for the selected criteria.
               </div>
@@ -1358,13 +2037,17 @@ const FinalReports: React.FC<FinalReportsProps> = () => {
   }
 
   // ============ DETAIL VIEW ============
+  const isPatientReport = selectedIncident?.reportType === 'Patient Assessment';
+
   return (
     <div className="fr-page">
       <div className="fr-topbar">
         <button className="fr-back-btn" onClick={handleBackToList}>
           {Icons.back} Back
         </button>
-        <h1 className="fr-title">Responder Final Report</h1>
+        <h1 className="fr-title">
+          {isPatientReport ? 'Patient Assessment Report' : 'Responder Final Report'}
+        </h1>
         <div className="fr-topbar-actions">
           <button className="fr-btn fr-btn-secondary" onClick={handlePrint}>
             {Icons.download} Download report
@@ -1377,14 +2060,27 @@ const FinalReports: React.FC<FinalReportsProps> = () => {
 
       {selectedIncident ? (
         <div className="fr-report-full">
-          {/* On-screen form */}
-          <ResponderFinalReportForm d={selectedIncident.details} />
-          {/* Print / PDF layout (hidden on screen) */}
-          <PrintReport d={selectedIncident.details} />
+          {isPatientReport && selectedIncident.patient ? (
+            <>
+              {/* On-screen form */}
+              <PatientReportForm p={selectedIncident.patient} />
+              {/* Print / PDF layout (hidden on screen) */}
+              <PatientPrintReport p={selectedIncident.patient} />
+            </>
+          ) : (
+            selectedIncident.details && (
+              <>
+                {/* On-screen form */}
+                <ResponderFinalReportForm d={selectedIncident.details} />
+                {/* Print / PDF layout (hidden on screen) */}
+                <PrintReport d={selectedIncident.details} />
+              </>
+            )
+          )}
         </div>
       ) : (
         <div style={{ padding: 40, color: 'var(--ink-soft)' }}>
-          {isLoading ? 'Loading reports…' : 'No final reports submitted yet.'}
+          {loading ? 'Loading reports…' : 'No final reports submitted yet.'}
         </div>
       )}
     </div>

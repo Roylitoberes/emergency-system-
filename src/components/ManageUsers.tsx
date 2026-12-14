@@ -8,9 +8,42 @@ import {
 import { supabase } from '../supabase';
 import '../css/ManageUsers.css';
 
-const RESPONDER_ROLES = ['Emergency Responder', 'Team Leader', 'Rescue Officer', 'Driver / Operator', 'Medical Responder', 'Search & Rescue Specialist', 'Communications Officer', 'Disaster Operations Officer'];
-const TEAM_OPTIONS = ['Rescue Team', 'Medical Team', 'Search & Rescue Team', 'Fire / Rescue Team', 'Evacuation Team', 'Logistics Team', 'Communications Team'];
-const CAPABILITIES_OPTIONS = ['Search and Rescue', 'First Aid', 'Medical Response', 'Emergency Transport', 'Fire Response', 'Water Rescue', 'Evacuation', 'Disaster Assessment', 'Communications'];
+const RESPONDER_ROLES = ['Responder', 'Admin', 'Driver', 'Communicator', 'Volunteer'];
+const CAPABILITIES_OPTIONS = [
+  'Standard First Aid', 'Basic Life Support', 'Advanced Life Support', 'Search and Rescue',
+  'Medical Response', 'Emergency Transport', 'Fire Response', 'Firefighting', 'Water Rescue',
+  'Vehicle Extrication', 'Hazmat Response', 'Evacuation', 'Disaster Assessment',
+  'Incident Command', 'Communications',
+];
+const CIVIL_STATUS_OPTIONS = ['Single', 'Married', 'Separated', 'Widowed', 'Divorced'];
+const CONTRACT_OPTIONS = ['Casual (6 months)'];
+const CONTRACT_MONTHS = 6;
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+const toDateStr = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+const todayStr = () => toDateStr(new Date());
+
+const calcAge = (birth: string): string => {
+  if (!birth) return '';
+  const b = new Date(birth + 'T00:00:00');
+  if (isNaN(b.getTime())) return '';
+  const t = new Date();
+  let age = t.getFullYear() - b.getFullYear();
+  const m = t.getMonth() - b.getMonth();
+  if (m < 0 || (m === 0 && t.getDate() < b.getDate())) age--;
+  return age >= 0 ? String(age) : '';
+};
+
+const addMonths = (iso: string, n: number): string => {
+  if (!iso) return '';
+  const d = new Date(iso + 'T00:00:00');
+  if (isNaN(d.getTime())) return '';
+  d.setMonth(d.getMonth() + n);
+  return toDateStr(d);
+};
+
+const normName = (s: string) => s.trim().replace(/\s+/g, ' ').toLowerCase();
+
 const PASSWORD_RULES = [
   { key: 'len',   label: 'At least 12 characters',                    test: (p: string) => p.length >= 12 },
   { key: 'upper', label: 'One uppercase letter (A–Z)',                test: (p: string) => /[A-Z]/.test(p) },
@@ -29,21 +62,13 @@ const PHONE_START_ERROR = 'Mobile number must start with 09';
 const PHONE_FULL_ERROR = 'Mobile number must start with 09 and be exactly 11 digits';
 
 // ---------- Validation rules ----------
-// Names: letters (including accented letters like ñ), single spaces, hyphens and apostrophes only.
-// Must start and end with a letter. No digits or other special characters.
 const NAME_REGEX = /^\p{L}+(?:[ '’-]\p{L}+)*$/u;
-// Email: username @ domain . extension (e.g. name@gmail.com)
-// - username: letters/digits, with single . _ % + - separators between them
-// - domain: one or more labels followed by a dot
-// - extension: at least 2 letters (.com, .ph, .org ...)
 const EMAIL_REGEX = /^[A-Za-z0-9]+(?:[._%+-][A-Za-z0-9]+)*@(?:[A-Za-z0-9]+(?:-[A-Za-z0-9]+)*\.)+[A-Za-z]{2,}$/;
 
 const NAME_ERROR = 'Only letters, spaces, hyphens (-) and apostrophes (\') are allowed';
 
 // ---------- Email domain validation ----------
-// Known-good email provider domains. Add institutional domains you actually use.
 const ALLOWED_DOMAINS = new Set([
-  // Public providers
   'gmail.com', 'googlemail.com',
   'yahoo.com', 'yahoo.com.ph', 'ymail.com', 'rocketmail.com',
   'outlook.com', 'hotmail.com', 'live.com', 'msn.com',
@@ -51,53 +76,24 @@ const ALLOWED_DOMAINS = new Set([
   'proton.me', 'protonmail.com', 'pm.me',
   'aol.com', 'gmx.com', 'gmx.net', 'zoho.com',
   'yandex.com', 'mail.com',
-  // Institutional / government (add your own)
   'cdrrmo.gov.ph', 'naga.gov.ph', 'gov.ph',
 ]);
 
-// Common misspellings → correct domain (case-insensitive)
 const DOMAIN_TYPOS: Record<string, string> = {
-  // Gmail typos
-  'gmil.com': 'gmail.com',
-  'gmial.com': 'gmail.com',
-  'gmlie.com': 'gmail.com',
-  'gamil.com': 'gmail.com',
-  'gmaill.com': 'gmail.com',
-  'gnail.com': 'gmail.com',
-  'gmail.co': 'gmail.com',
-  'gmail.cm': 'gmail.com',
-  'gmail.con': 'gmail.com',
-  'gmail.comm': 'gmail.com',
-  'gmailcom': 'gmail.com',
-  'gmail.ph': 'gmail.com',
-  'gmailcom.ph': 'gmail.com',
-  'gmail.cim': 'gmail.com',
-  'gmail.om': 'gmail.com',
-  'gmail.ocm': 'gmail.com',
-  'gmai.com': 'gmail.com',
-  'gmal.com': 'gmail.com',
+  'gmil.com': 'gmail.com', 'gmial.com': 'gmail.com', 'gmlie.com': 'gmail.com',
+  'gamil.com': 'gmail.com', 'gmaill.com': 'gmail.com', 'gnail.com': 'gmail.com',
+  'gmail.co': 'gmail.com', 'gmail.cm': 'gmail.com', 'gmail.con': 'gmail.com',
+  'gmail.comm': 'gmail.com', 'gmailcom': 'gmail.com', 'gmail.ph': 'gmail.com',
+  'gmailcom.ph': 'gmail.com', 'gmail.cim': 'gmail.com', 'gmail.om': 'gmail.com',
+  'gmail.ocm': 'gmail.com', 'gmai.com': 'gmail.com', 'gmal.com': 'gmail.com',
   'gma.com': 'gmail.com',
-  // Yahoo typos
-  'yahoo.co': 'yahoo.com',
-  'yahooo.com': 'yahoo.com',
-  'yaho.com': 'yahoo.com',
-  'yahoo.con': 'yahoo.com',
-  'yahoo.cm': 'yahoo.com',
-  'yhaoo.com': 'yahoo.com',
-  // Hotmail typos
-  'hotmai.com': 'hotmail.com',
-  'hotmal.com': 'hotmail.com',
-  'hotmial.com': 'hotmail.com',
+  'yahoo.co': 'yahoo.com', 'yahooo.com': 'yahoo.com', 'yaho.com': 'yahoo.com',
+  'yahoo.con': 'yahoo.com', 'yahoo.cm': 'yahoo.com', 'yhaoo.com': 'yahoo.com',
+  'hotmai.com': 'hotmail.com', 'hotmal.com': 'hotmail.com', 'hotmial.com': 'hotmail.com',
   'hotmail.co': 'hotmail.com',
-  // Outlook typos
-  'outlok.com': 'outlook.com',
-  'outloo.com': 'outlook.com',
-  'outllok.com': 'outlook.com',
+  'outlok.com': 'outlook.com', 'outloo.com': 'outlook.com', 'outllok.com': 'outlook.com',
   'outlook.co': 'outlook.com',
-  // iCloud typos
-  'iclod.com': 'icloud.com',
-  'iclould.com': 'icloud.com',
-  'iclou.com': 'icloud.com',
+  'iclod.com': 'icloud.com', 'iclould.com': 'icloud.com', 'iclou.com': 'icloud.com',
   'icloud.co': 'icloud.com',
 };
 
@@ -117,12 +113,10 @@ const getEmailError = (raw: string): string => {
   if (domain.endsWith('.')) return 'Email is missing the extension after the dot (e.g. .com)';
   if (!EMAIL_REGEX.test(email)) return 'Enter a valid email address (e.g. name@gmail.com)';
 
-  // Catch misspelled provider domains (gmil.com, gmlie.com, etc.)
   if (DOMAIN_TYPOS[domain]) {
     return `Did you mean "${DOMAIN_TYPOS[domain]}"? "${domain}" is not a valid email provider.`;
   }
 
-  // Only allow known providers / institutional domains
   if (!ALLOWED_DOMAINS.has(domain)) {
     return `"${domain}" is not an allowed email domain. Use a valid provider (gmail.com, yahoo.com, outlook.com...) or your official institutional domain.`;
   }
@@ -130,19 +124,23 @@ const getEmailError = (raw: string): string => {
   return '';
 };
 
-// Labels must match the Flutter app (settings_menu.dart → _kFields)
 const FIELD_LABELS: Record<string, string> = {
   name: 'Full Name', gender: 'Gender', age: 'Age', civilStatus: 'Status',
   phone: 'Mobile Number', role: 'Role / Position', team: 'Team', capabilities: 'Capabilities',
 };
 
-// Separate Firebase app used ONLY to create accounts, so the admin stays logged in
-// (creating a user on the main auth instance would sign in as that new user and
-// change the admin's name / email shown in Settings).
 const getCreatorAuth = () => {
   const existing = getApps().find((a) => a.name === 'account-creator');
   const app = existing || initializeApp(getApp().options, 'account-creator');
   return getAuth(app);
+};
+
+// Formats today's date the same way as the other dates in the table
+const fmtDate = (value?: any): string => {
+  if (!value) return 'N/A';
+  const d = new Date(value);
+  if (isNaN(d.getTime())) return 'N/A';
+  return d.toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' });
 };
 
 interface User {
@@ -150,6 +148,8 @@ interface User {
   type: 'responder' | 'admin'; phone?: string; department?: string; profile?: string;
   uid?: string; station?: string; specialization?: string; badgeNumber?: string;
   userType?: 'eoc' | 'responder'; joinedDate?: string; isManagedUser?: boolean;
+  isDeleted?: boolean;
+  archivedDate?: string;
 }
 
 interface ResetRequest {
@@ -157,7 +157,6 @@ interface ResetRequest {
   requestedAt: Timestamp | Date; requestedBy: string; userAgent?: string;
 }
 
-// Responder → "Request Profile Update" (Flutter) → profile_update_requests
 interface ProfileRequest {
   id: string; requesterUid: string; email: string; responderName: string;
   changes: Record<string, string>; previous: Record<string, string>;
@@ -172,7 +171,6 @@ interface ManageUsersProps {
 
 const timeAgo = (value: any): string => {
   let d: Date;
-
   if (value?.toDate) {
     d = value.toDate();
   } else if (value instanceof Date) {
@@ -180,9 +178,7 @@ const timeAgo = (value: any): string => {
   } else {
     d = new Date(value);
   }
-
   if (isNaN(d.getTime())) return 'just now';
-
   const options: Intl.DateTimeFormatOptions = {
     timeZone: 'Asia/Manila',
     month: 'short',
@@ -191,15 +187,15 @@ const timeAgo = (value: any): string => {
     minute: '2-digit',
     hour12: true,
   };
-
   return d.toLocaleString('en-US', options);
 };
 
 const EMPTY_FORM = {
   name: '', role: '', email: '', phone: '', department: '', station: '',
   badgeNumber: '', specialization: '', profile: '', password: '', confirmPassword: '',
-  firstName: '', lastName: '', responderId: '', team: '',
-  gender: '', age: '', capabilities: '', status: '',
+  firstName: '', lastName: '', team: '',
+  gender: '', age: '', birthDate: '', capabilities: '', status: '',
+  contractType: '', contractStart: '', contractEnd: '',
 };
 
 interface ComboFieldProps {
@@ -211,14 +207,11 @@ interface ComboFieldProps {
   error?: string;
 }
 
-// Typeable input that always shows the full suggestion list on focus.
-// Typing filters the list; the user can still enter any custom value.
 const ComboField: React.FC<ComboFieldProps> = ({ label, value, options, onChange, required = false, error = '' }) => {
   const [open, setOpen] = useState(false);
   const [filtering, setFiltering] = useState(false);
 
   const q = value.trim().toLowerCase();
-  // Only filter while the user is actively typing — never on focus/click
   const visible = filtering && q ? options.filter(o => o.toLowerCase().includes(q)) : options;
 
   const pick = (o: string) => { onChange(o); setOpen(false); setFiltering(false); };
@@ -269,7 +262,6 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
   const [resetRequests, setResetRequests] = useState<ResetRequest[]>([]);
   const [showResetRequests, setShowResetRequests] = useState(false);
 
-  // ---- Profile update requests (from the responder app) ----
   const [profileRequests, setProfileRequests] = useState<ProfileRequest[]>([]);
   const [reviewRequest, setReviewRequest] = useState<ProfileRequest | null>(null);
   const [editOriginal, setEditOriginal] = useState<Record<string, string>>({});
@@ -285,7 +277,6 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
   const [resetLinkError, setResetLinkError] = useState('');
   const [resetLinkSuccess, setResetLinkSuccess] = useState(false);
 
-  // ---- View / Edit details modal ----
   const [showDetailsModal, setShowDetailsModal] = useState(false);
   const [detailsUser, setDetailsUser] = useState<User | null>(null);
   const [isEditing, setIsEditing] = useState(false);
@@ -297,29 +288,24 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
 
   const [selectedUserType, setSelectedUserType] = useState<'eoc' | 'responder' | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive' | 'archive'>('all');
   const [roleFilter, setRoleFilter] = useState<string>('all');
 
-  // ---- Role filter dropdown + 3-dot action menu ----
   const [roleMenuOpen, setRoleMenuOpen] = useState(false);
   const [actionMenu, setActionMenu] = useState<{ id: string; top: number; left: number } | null>(null);
 
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [pwFocused, setPwFocused] = useState(false); // live password checklist
+  const [pwFocused, setPwFocused] = useState(false);
   const [isCreating, setIsCreating] = useState(false);
   const [createdUser, setCreatedUser] = useState<{ name: string; email: string; password: string; role: string; userType: 'eoc' | 'responder'; } | null>(null);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
   const [phoneError, setPhoneError] = useState<string>('');
 
-  // ---- Add User validation state ----
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [formBanner, setFormBanner] = useState<string>('');
 
-  // ---- Email verification before the account is finalized ----
   const [verifyStep, setVerifyStep] = useState<'idle' | 'waiting'>('idle');
-  // The popup can be hidden (OK) while we keep waiting for verification in the background.
-  // The table then shows a "Pending" row; clicking it re-opens the popup.
   const [showVerifyModal, setShowVerifyModal] = useState(false);
   const [pendingUser, setPendingUser] = useState<{
     name: string; email: string; role: string; phone: string; department: string; joinedDate: string;
@@ -339,7 +325,6 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
 
   const [formData, setFormData] = useState({ ...EMPTY_FORM });
 
-  // ---- Form helpers (Add User modal) ----
   const [previewUrl, setPreviewUrl] = useState<string>('');
   useEffect(() => {
     if (!selectedFile) { setPreviewUrl(''); return; }
@@ -348,7 +333,6 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
     return () => URL.revokeObjectURL(url);
   }, [selectedFile]);
 
-  // Close the 3-dot action menu when the page scrolls or the window resizes
   useEffect(() => {
     if (!actionMenu) return;
     const close = () => setActionMenu(null);
@@ -368,7 +352,6 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
       return next;
     });
 
-  // Updates a form value and clears that field's validation error
   const updateForm = (key: keyof typeof formData, value: string) => {
     setFormData(prev => ({ ...prev, [key]: value }));
     clearFieldError(key as string);
@@ -387,16 +370,25 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
     setPhoneError(err);
   };
 
-  // Age input: keep only digits while typing, cap at 3 chars
-  const handleAgeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const digits = e.target.value.replace(/\D/g, '').slice(0, 3);
-    updateForm('age', digits);
+  const handleBirthChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const v = e.target.value;
+    setFormData(prev => ({ ...prev, birthDate: v, age: calcAge(v) }));
+    clearFieldError('birthDate'); clearFieldError('age');
   };
+
+  const handleContractStartChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const v = e.target.value;
+    setFormData(prev => ({ ...prev, contractStart: v, contractEnd: addMonths(v, CONTRACT_MONTHS) }));
+    clearFieldError('contractStart');
+  };
+
+  const isNameTaken = (fullName: string, exceptId?: string) =>
+    users.some(u => u.id !== exceptId && normName(u.name) === normName(fullName)) ||
+    (!!pendingUser && normName(pendingUser.name) === normName(fullName));
 
   const renderError = (key: string) =>
     formErrors[key] ? <span className="vot-field-hint error">{formErrors[key]}</span> : null;
 
-  // Fixed dropdown (user can only pick from the list)
   const renderSelect = (label: string, key: keyof typeof formData, options: string[], required = true) => (
     <div className="form-group">
       <label>{label}{required && <span className="required">*</span>}</label>
@@ -443,18 +435,6 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
     if (pw.length > 12) pw = pw.substring(0, 12);
     else while (pw.length < 12) pw += num();
     return PASSWORD_RULES.every(r => r.test(pw)) ? pw : generateStrongPassword();
-  };
-
-  // Auto-generate Responder ID: RSP-<year>-0001, 0002, ...
-  const generateResponderId = (): string => {
-    const prefix = `RSP-${new Date().getFullYear()}-`;
-    const max = users.reduce((m, u) => {
-      const id = u.badgeNumber || '';
-      if (!id.startsWith(prefix)) return m;
-      const n = parseInt(id.slice(prefix.length), 10);
-      return isNaN(n) ? m : Math.max(m, n);
-    }, 0);
-    return `${prefix}${String(max + 1).padStart(4, '0')}`;
   };
 
   const uploadProfileImage = async (file: File, userId: string): Promise<string | null> => {
@@ -509,11 +489,12 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
           type: data.type || 'responder', phone: data.phone || '', department: data.department || '',
           profile: data.profile || 'https://i.imgur.com/HeIi0wU.png', uid, station: data.station || '',
           specialization: data.specialization || '',
-          // fall back to responderId so the auto-ID sequence survives a reload
           badgeNumber: data.badgeNumber || data.responderId || '',
           userType: data.userType || 'responder',
           joinedDate: data.createdAt ? new Date(data.createdAt).toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' }) : 'N/A',
           isManagedUser: data.isManagedUser || false,
+          isDeleted: data.isDeleted || false,
+          archivedDate: fmtDate(data.archivedAt || data.updatedAt),
         });
       });
       setUsers(list);
@@ -562,11 +543,9 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
     } catch (err) { return null; }
   };
 
-  // ---------- Profile update requests (responder app) ----------
   const subscribeToProfileRequests = () => {
     try {
       const db = getFirestore();
-      // no orderBy → no composite index needed; we sort on the client
       const q = query(collection(db, 'profile_update_requests'), where('status', '==', 'pending'));
       return onSnapshot(q, (snap) => {
         const rows: ProfileRequest[] = [];
@@ -625,13 +604,16 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
     } catch (err: any) { alert(`❌ Failed: ${err.message}`); return false; }
   };
 
-  // Combine predefined roles with any custom roles already existing in the database
   const uniqueRoles = ['all', ...new Set([...RESPONDER_ROLES, ...users.map(u => u.role).filter(Boolean)])];
-  
+
   const filteredUsers = users.filter(u => {
     const s = searchTerm.toLowerCase();
     const matchSearch = u.name.toLowerCase().includes(s) || u.role.toLowerCase().includes(s) || u.email.toLowerCase().includes(s) || (u.department || '').toLowerCase().includes(s);
-    return matchSearch && (statusFilter === 'all' || u.status === statusFilter) && (roleFilter === 'all' || u.role === roleFilter);
+    const matchStatus =
+      statusFilter === 'archive' ? (u.status === 'inactive' || !!u.isDeleted)
+      : statusFilter === 'all' ? !u.isDeleted
+      : !u.isDeleted && u.status === statusFilter;
+    return matchSearch && matchStatus && (roleFilter === 'all' || u.role === roleFilter);
   });
   const totalUsers = filteredUsers.length;
   // @ts-ignore
@@ -646,18 +628,19 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
     setSelectedUserType(type); setShowUserTypeModal(false); setShowModal(true); setPhoneError('');
     setFormErrors({}); setFormBanner('');
     const pw = generateStrongPassword();
-    if (type === 'eoc') setFormData(prev => ({ ...prev, role: 'EOC Personnel', station: '', badgeNumber: '', specialization: '', password: pw, confirmPassword: pw }));
-    else setFormData(prev => ({ ...prev, role: 'Emergency Responder', station: '', badgeNumber: '', specialization: '', responderId: generateResponderId(), password: pw, confirmPassword: pw }));
+    const today = todayStr();
+    setFormData(prev => ({
+      ...prev, role: '', station: '', badgeNumber: '', specialization: '',
+      password: pw, confirmPassword: pw,
+      contractType: CONTRACT_OPTIONS[0], contractStart: today, contractEnd: addMonths(today, CONTRACT_MONTHS),
+    }));
   };
 
   const closeAddModal = () => { setShowModal(false); setFormErrors({}); setFormBanner(''); };
 
-  // ---------- Add User validation ----------
-  // Returns every error found (required, name format, email format, phone, age, password match).
   const validateNewUser = (): { errors: Record<string, string>; missing: string[] } => {
     const errors: Record<string, string> = {};
     const missing: string[] = [];
-    const isEOC = selectedUserType === 'eoc';
 
     const requireField = (key: keyof typeof formData, label: string): boolean => {
       if (!String(formData[key] ?? '').trim()) {
@@ -668,28 +651,29 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
       return true;
     };
 
-    if (isEOC) {
-      if (requireField('name', 'Full name') && !NAME_REGEX.test(formData.name.trim())) errors.name = NAME_ERROR;
-      requireField('status', 'Status');
-    } else {
-      if (requireField('firstName', 'First name') && !NAME_REGEX.test(formData.firstName.trim())) errors.firstName = NAME_ERROR;
-      if (requireField('lastName', 'Last name') && !NAME_REGEX.test(formData.lastName.trim())) errors.lastName = NAME_ERROR;
-      requireField('gender', 'Gender');
-      if (requireField('age', 'Age')) {
-        const ageStr = String(formData.age).trim();
-        const ageNum = Number(ageStr);
-        // Whole numbers only, 18 and above
-        if (!/^\d+$/.test(ageStr) || !Number.isInteger(ageNum) || ageNum < MIN_AGE) {
-          errors.age = AGE_ERROR;
-        }
+    if (requireField('firstName', 'First name') && !NAME_REGEX.test(formData.firstName.trim())) errors.firstName = NAME_ERROR;
+    if (requireField('lastName', 'Last name') && !NAME_REGEX.test(formData.lastName.trim())) errors.lastName = NAME_ERROR;
+
+    // Unique name
+    if (!errors.firstName && !errors.lastName && formData.firstName.trim() && formData.lastName.trim()) {
+      const full = `${formData.firstName.trim()} ${formData.lastName.trim()}`;
+      if (isNameTaken(full)) {
+        errors.firstName = 'Name already exists';
+        errors.lastName = `An employee named "${full}" already exists. Names must be unique.`;
       }
-      requireField('status', 'Status');
-      requireField('role', 'Role');
-      requireField('team', 'Team');
-      requireField('capabilities', 'Capabilities');
     }
 
-    // Email (validated against the misspelled-domain check too)
+    requireField('gender', 'Gender');
+    if (requireField('birthDate', 'Birthdate')) {
+      const age = Number(calcAge(formData.birthDate));
+      if (new Date(formData.birthDate) > new Date() || isNaN(age) || age < MIN_AGE) errors.birthDate = AGE_ERROR;
+    }
+    requireField('status', 'Status');
+    requireField('role', 'Role');
+    requireField('capabilities', 'Capabilities');
+    requireField('contractType', 'Contract');
+    requireField('contractStart', 'Contract start date');
+
     if (!formData.email.trim()) {
       errors.email = 'Email is required';
       missing.push('Email');
@@ -698,12 +682,10 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
       if (emailErr) errors.email = emailErr;
     }
 
-    // Mobile number
     if (requireField('phone', 'Mobile number') && !PHONE_REGEX.test(formData.phone)) {
       errors.phone = PHONE_FULL_ERROR;
     }
 
-    // Passwords
     requireField('password', 'Password');
     if (requireField('confirmPassword', 'Confirm password') && formData.password && formData.password !== formData.confirmPassword) {
       errors.confirmPassword = 'Passwords do not match';
@@ -722,7 +704,6 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
   const handleAddUser = async (e: React.FormEvent) => {
     e.preventDefault();
 
-    // 1) Validate everything BEFORE touching Firebase — nothing is created if anything is wrong
     const { errors, missing } = validateNewUser();
     const errorCount = Object.keys(errors).length;
     if (errorCount > 0) {
@@ -737,57 +718,52 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
     }
     setFormErrors({}); setFormBanner('');
 
-    // 2) Show the requirements popup if the password breaks any rule
     if (PASSWORD_RULES.some(r => !r.test(formData.password))) { setShowPasswordRules(true); return; }
 
     setIsCreating(true); if (onEOCCreating) onEOCCreating(true);
     try {
-      // Normalize the email to lowercase so Firebase Auth treats it consistently
       const email = formData.email.trim().toLowerCase();
-      const fullName = selectedUserType === 'eoc'
-        ? formData.name.trim()
-        : `${formData.firstName.trim()} ${formData.lastName.trim()}`.trim();
+      const fullName = `${formData.firstName.trim()} ${formData.lastName.trim()}`.trim();
 
-      // 1) Create the auth account on a SECONDARY Firebase app so the admin session
-      //    (name + email shown in Settings) is never replaced by the new user.
+      // Fresh duplicate-name check against Firestore
+      const dupSnap = await getDocs(query(collection(getFirestore(), 'manage_users'), where('nameLower', '==', normName(fullName))));
+      if (!dupSnap.empty) {
+        setFormErrors(prev => ({ ...prev, firstName: 'Name already exists', lastName: `An employee named "${fullName}" already exists.` }));
+        setFormBanner('This name already exists. Names must be unique.');
+        setIsCreating(false); if (onEOCCreating) onEOCCreating(false);
+        return;
+      }
+
       const creatorAuth = getCreatorAuth();
       const cred = await createUserWithEmailAndPassword(creatorAuth, email, formData.password);
       const firebaseUser = cred.user;
 
-      // 2) Send the verification link to the new user's email
       await sendEmailVerification(firebaseUser);
 
-      // 3) Build the profile data, but DO NOT save it yet (saved after verification)
-      let userData: any = {
-        uid: firebaseUser.uid, name: fullName,
+      const userData: any = {
+        uid: firebaseUser.uid, name: fullName, nameLower: normName(fullName),
         role: formData.role, email, phone: formData.phone || '', status: 'active',
         civilStatus: formData.status || '',
         createdAt: new Date().toISOString(),
         joinedDate: new Date().toLocaleDateString('en-US', { month: 'short', day: '2-digit', year: 'numeric' }),
         isManagedUser: true, requirePasswordChange: false,
+        firstName: formData.firstName.trim(), lastName: formData.lastName.trim(),
+        agency: 'Naga City CDRRMO',
+        team: formData.team || '', gender: formData.gender || '',
+        birthDate: formData.birthDate, age: calcAge(formData.birthDate),
+        capabilities: formData.capabilities || '',
+        contractType: formData.contractType, contractStart: formData.contractStart,
+        contractEnd: addMonths(formData.contractStart, CONTRACT_MONTHS),
+        department: 'Naga City CDRRMO', station: formData.team || '', specialization: '',
+        type: formData.role === 'Admin' ? 'admin' : 'responder', userType: 'responder',
       };
-      if (selectedUserType === 'eoc') {
-        userData = { ...userData, department: formData.department || 'Naga City EOC', badgeNumber: formData.badgeNumber || '', type: 'admin', userType: 'eoc' };
-      } else {
-        userData = {
-          ...userData,
-          firstName: formData.firstName.trim(), lastName: formData.lastName.trim(),
-          responderId: formData.responderId || generateResponderId(),
-          agency: 'Naga City CDRRMO', // hidden default (field removed from the form)
-          team: formData.team || '', gender: formData.gender || '', age: formData.age || '',
-          capabilities: formData.capabilities || '',
-          department: 'Naga City CDRRMO', station: formData.team || '',
-          specialization: '', type: 'responder', userType: 'responder',
-        };
-      }
 
       pendingRef.current = {
         uid: firebaseUser.uid, email, password: formData.password, name: fullName,
-        role: formData.role, type: selectedUserType as 'eoc' | 'responder',
+        role: formData.role, type: 'responder',
         userData, file: selectedFile,
       };
 
-      // 4) Close the form and open the "waiting for verification" popup
       finalizingRef.current = false;
       setVerifyError(''); setVerifyInfo('');
       setPendingUser({
@@ -811,8 +787,6 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
     } finally { setIsCreating(false); }
   };
 
-  // ---------- Email verification flow ----------
-  // Called once the new user has clicked the verification link
   const finalizeAccount = async () => {
     const p = pendingRef.current;
     if (!p || finalizingRef.current) return;
@@ -826,22 +800,20 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
 
       const userData = { ...p.userData, profile: profileUrl, emailVerified: true };
 
-      // Saved with the ADMIN's session (main auth), not the new user's
       await setDoc(doc(db, 'manage_users', p.uid), userData);
 
-      // Close the temporary session of the new account (admin stays logged in)
       await signOut(creatorAuth);
 
       await logActivity({
         icon: 'user-check', tone: 'forest',
-        title: p.type === 'eoc' ? 'New EOC account created' : 'New responder account created',
+        title: 'New employee account created',
         meta: `${userData.name} (${p.role}) verified their email and was assigned to ${userData.department || 'Naga City'}`,
       });
 
       const newUser: User = {
         id: p.uid, name: userData.name, role: p.role, email: p.email, phone: userData.phone,
         department: userData.department, profile: profileUrl, status: 'active',
-        type: p.type === 'eoc' ? 'admin' : 'responder', uid: p.uid, station: userData.station,
+        type: userData.type, uid: p.uid, station: userData.station,
         specialization: userData.specialization, badgeNumber: userData.badgeNumber || userData.responderId,
         userType: p.type, joinedDate: userData.joinedDate, isManagedUser: true,
       };
@@ -860,7 +832,7 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
     } catch (err: any) {
       finalizingRef.current = false;
       setVerifyError(err.message || 'Failed to save the account. Please try again.');
-      setShowVerifyModal(true); // bring the popup back so the admin can see the error
+      setShowVerifyModal(true);
     }
   };
 
@@ -876,7 +848,6 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
     }
   };
 
-  // Poll every 4 seconds while the popup is open
   useEffect(() => {
     if (verifyStep !== 'waiting') return;
     const id = setInterval(() => { checkVerified(false); }, 4000);
@@ -898,7 +869,6 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
     } finally { setIsResending(false); }
   };
 
-  // Cancel → remove the unverified auth account so nothing is left behind
   const cancelVerification = async () => {
     if (finalizingRef.current) return;
     const creatorAuth = getCreatorAuth();
@@ -922,7 +892,6 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
 
       await sendPasswordResetEmail(auth, selectedRequest.email);
 
-      // 🎯 TRIGGERS THE FLUTTER APP
       await updateDoc(doc(db, 'password_reset_requests', selectedRequest.id), {
         status: 'link_sent',
         linkSentAt: new Date().toISOString(),
@@ -950,39 +919,50 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
       const auth = getAuth(); const db = getFirestore(); const currentUser = auth.currentUser;
       if (!currentUser) return alert('❌ You are not logged in.');
       await setDoc(doc(db, user.isManagedUser ? 'manage_users' : 'users', user.uid || user.id), { status: newStatus, updatedAt: new Date().toISOString(), updatedBy: currentUser.email || currentUser.uid }, { merge: true });
-      setUsers(users.map(u => u.id === user.id ? { ...u, status: newStatus } : u));
+      setUsers(users.map(u => u.id === user.id ? { ...u, status: newStatus, archivedDate: fmtDate(new Date()) } : u));
       await logActivity({ icon: newStatus === 'active' ? 'user-check' : 'user-x', tone: newStatus === 'active' ? 'forest' : 'clay', title: newStatus === 'active' ? 'Account activated' : 'Account deactivated', meta: `${user.name} was ${action}d` });
       alert(`✅ User ${action}d successfully!`);
     } catch (err: any) { alert(`❌ Failed: ${err.message}`); }
   };
 
   const handleDeleteUser = async (user: User) => {
-    if (!window.confirm(`⚠️ Delete ${user.name}? This cannot be undone.`)) return;
+    if (!window.confirm(`Archive ${user.name}? The account will be moved to the Archive tab.`)) return;
     try {
       const auth = getAuth(); const db = getFirestore();
-      await deleteDoc(doc(db, user.isManagedUser ? 'manage_users' : 'users', user.uid || user.id));
-      setUsers(users.filter(u => u.id !== user.id));
-      await logActivity({ icon: 'user-x', tone: 'clay', title: 'Account deleted', meta: `${user.name} was deleted by ${auth.currentUser?.email || 'Admin'}` });
-      alert(`✅ User "${user.name}" deleted.`);
+      await setDoc(doc(db, user.isManagedUser ? 'manage_users' : 'users', user.uid || user.id), {
+        status: 'inactive', isDeleted: true,
+        archivedAt: new Date().toISOString(), archivedBy: auth.currentUser?.email || 'Admin',
+      }, { merge: true });
+      setUsers(users.map(u => u.id === user.id ? { ...u, status: 'inactive', isDeleted: true, archivedDate: fmtDate(new Date()) } : u));
+      await logActivity({ icon: 'user-x', tone: 'clay', title: 'Account archived', meta: `${user.name} was archived by ${auth.currentUser?.email || 'Admin'}` });
+      alert(`✅ User "${user.name}" moved to Archive.`);
     } catch (err: any) { alert(`❌ Failed: ${err.message}`); }
   };
 
-  // ---------- View / Edit details ----------
+  const handleRestoreUser = async (user: User) => {
+    if (!window.confirm(`Restore ${user.name}?`)) return;
+    try {
+      const db = getFirestore();
+      await setDoc(doc(db, user.isManagedUser ? 'manage_users' : 'users', user.uid || user.id), {
+        status: 'active', isDeleted: false, archivedAt: '', updatedAt: new Date().toISOString(),
+      }, { merge: true });
+      setUsers(users.map(u => u.id === user.id ? { ...u, status: 'active', isDeleted: false } : u));
+      await logActivity({ icon: 'user-check', tone: 'forest', title: 'Account restored', meta: `${user.name} was restored from Archive` });
+    } catch (err: any) { alert(`❌ Failed: ${err.message}`); }
+  };
+
   const setEdit = (k: string) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement>) => {
     setEditData((p: any) => ({ ...p, [k]: e.target.value }));
     if (k === 'name' || k === 'firstName' || k === 'lastName') setEditNameError('');
     if (k === 'age') setEditAgeError('');
   };
 
-  // Age input in the Edit modal: digits only, max 3 chars
-  const handleEditAgeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const digits = e.target.value.replace(/\D/g, '').slice(0, 3);
-    setEditData((p: any) => ({ ...p, age: digits }));
+  const handleEditBirthChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const v = e.target.value;
+    setEditData((p: any) => ({ ...p, birthDate: v, age: calcAge(v) }));
     setEditAgeError('');
   };
 
-  // `req` is passed when the admin clicks "Review & Edit" on a responder's request:
-  // the modal opens straight in edit mode with the requested values pre-filled.
   const openDetails = async (user: User, req?: ProfileRequest) => {
     setDetailsUser(user);
     setReviewRequest(req || null);
@@ -992,11 +972,11 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
     setEditAgeError('');
     setEditData({
       name: user.name, role: user.role, phone: user.phone || '', department: user.department || '',
-      firstName: '', lastName: '', gender: '', age: '', civilStatus: '', team: '', capabilities: '',
+      firstName: '', lastName: '', gender: '', age: '', birthDate: '', civilStatus: '', team: '', capabilities: '',
+      contractType: '', contractStart: '', contractEnd: '',
     });
     setShowDetailsModal(true);
 
-    // Load the extra fields (gender, age, team...) that aren't in the table list
     try {
       const db = getFirestore();
       const snap = await getDoc(doc(db, user.isManagedUser ? 'manage_users' : 'users', user.uid || user.id));
@@ -1006,13 +986,14 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
         firstName: d.firstName || fallbackFirst,
         lastName: d.lastName || rest.join(' '),
         gender: d.gender || '',
-        age: d.age || '',
+        birthDate: d.birthDate || '',
+        age: d.birthDate ? calcAge(d.birthDate) : (d.age || ''),
         civilStatus: d.civilStatus || '',
         team: d.team || '',
         capabilities: d.capabilities || '',
+        contractType: d.contractType || '', contractStart: d.contractStart || '', contractEnd: d.contractEnd || '',
       };
 
-      // Remember the values BEFORE editing → used to send the exact old → new diff to the responder
       setEditOriginal({
         name: user.name || '',
         gender: String(base.gender),
@@ -1024,7 +1005,6 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
         capabilities: String(base.capabilities),
       });
 
-      // Pre-fill the values the responder asked for
       const applied: any = {};
       if (req) {
         Object.entries(req.changes || {}).forEach(([k, v]) => {
@@ -1055,17 +1035,31 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
 
     if (!name) return alert('❌ Name is required.');
 
-    // Name format validation (letters, spaces, hyphens, apostrophes only)
     const namesToCheck = isEOC ? [editData.name || ''] : [editData.firstName || '', editData.lastName || ''];
     if (namesToCheck.some(n => !NAME_REGEX.test(n.trim()))) {
       setEditNameError(NAME_ERROR);
       return alert(`❌ Invalid name. ${NAME_ERROR}.`);
     }
 
+    // Block saving if another employee already has this name
+    const dupMessage = `An employee named "${name}" already exists. Names must be unique.`;
+    let nameExists = isNameTaken(name, detailsUser.id);
+    if (!nameExists) {
+      try {
+        const dupSnap = await getDocs(
+          query(collection(getFirestore(), 'manage_users'), where('nameLower', '==', normName(name)))
+        );
+        nameExists = dupSnap.docs.some(d => (d.data().uid || d.id) !== (detailsUser.uid || detailsUser.id));
+      } catch (err) { console.error('Duplicate name check failed:', err); }
+    }
+    if (nameExists) {
+      setEditNameError(dupMessage);
+      return alert(`❌ ${dupMessage} The details were not saved.`);
+    }
+
     if (!editData.role?.trim()) return alert('❌ Role is required.');
     if (editData.phone && !/^\d{11}$/.test(editData.phone)) { setEditPhoneError('Must be exactly 11 digits'); return; }
 
-    // Age must be a whole number between 18 and 100 (only for responders)
     if (!isEOC) {
       const ageStr = String(editData.age ?? '').trim();
       if (ageStr !== '') {
@@ -1092,13 +1086,18 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
       };
       if (isEOC) {
         updates.department = editData.department || 'Naga City EOC';
+        updates.nameLower = normName(name);
       } else {
         Object.assign(updates, {
           firstName: (editData.firstName || '').trim(), lastName: (editData.lastName || '').trim(),
-          gender: editData.gender || '', age: editData.age || '',
+          gender: editData.gender || '',
+          birthDate: editData.birthDate || '',
+          age: editData.age || '',
+          nameLower: normName(name),
           team: editData.team || '', station: editData.team || '',
           capabilities: editData.capabilities || '',
         });
+        updates.type = editData.role.trim() === 'Admin' ? 'admin' : 'responder';
       }
 
       await setDoc(
@@ -1115,7 +1114,6 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
       setDetailsUser(updated);
       setIsEditing(false);
 
-      // ---------- Notify the responder app (popup on the Home page) ----------
       if (!isEOC) {
         const newVals: Record<string, string> = {
           name,
@@ -1140,7 +1138,6 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
         const by = currentUser?.email || currentUser?.uid || 'Admin';
 
         if (reviewRequest) {
-          // Saving while reviewing a request → approve it with what the admin really applied
           await updateDoc(doc(db, 'profile_update_requests', reviewRequest.id), {
             status: hasChanges ? 'approved' : 'rejected',
             ...(hasChanges ? {} : { adminRemarks: 'No changes were applied.' }),
@@ -1150,7 +1147,6 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
             responderNotified: false,
           });
         } else if (hasChanges) {
-          // Admin edited the user directly → still tell the responder
           await setDoc(doc(collection(db, 'profile_update_requests')), {
             requesterUid: detailsUser.uid || detailsUser.id,
             email: detailsUser.email,
@@ -1177,7 +1173,7 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
 
   const getInitials = (name: string) => (!name ? '??' : name.split(' ').length === 1 ? name.charAt(0).toUpperCase() : name.split(' ').map(n => n[0]).join('').toUpperCase().slice(0, 2));
   const getRoleBadgeColor = (role: string) => {
-    const map: any = { 'Medical Staff': '#DBEAFE', 'Fire Responder': '#FED7AA', 'EOC Personnel': '#DDE4F8', 'Admin': '#FBE4E0', 'Responder': '#E1E9FD', 'EOC Manager': '#DDE4F8', 'EOC Supervisor': '#DDE4F8', 'EOC Coordinator': '#DDE4F8', 'EOC Dispatcher': '#DDE4F8', 'Police Officer': '#DBEAFE', 'Rescue Team': '#FED7AA', 'Volunteer': '#E1E9FD', 'Paramedic': '#DBEAFE' };
+    const map: any = { 'Medical Staff': '#DBEAFE', 'Fire Responder': '#FED7AA', 'EOC Personnel': '#DDE4F8', 'Admin': '#FBE4E0', 'Responder': '#E1E9FD', 'EOC Manager': '#DDE4F8', 'EOC Supervisor': '#DDE4F8', 'EOC Coordinator': '#DDE4F8', 'EOC Dispatcher': '#DDE4F8', 'Police Officer': '#DBEAFE', 'Rescue Team': '#FED7AA', 'Volunteer': '#E1E9FD', 'Paramedic': '#DBEAFE', 'Driver': '#E1E9FD', 'Communicator': '#E1E9FD' };
     return map[role] || '#EEF1F8';
   };
 
@@ -1197,7 +1193,6 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
     navigator.clipboard.writeText(text).then(() => alert('✅ Copied!'));
   };
 
-  // Download the new account's credentials as a ticket (PNG image)
   const handleDownloadTicket = () => {
     if (!createdUser) return;
     const scale = 2, W = 600, H = 440;
@@ -1207,18 +1202,15 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
     if (!ctx) return;
     ctx.scale(scale, scale);
 
-    // background
     ctx.fillStyle = '#FFFFFF'; ctx.fillRect(0, 0, W, H);
 
-    // header
     ctx.fillStyle = '#0B1A3E'; ctx.fillRect(0, 0, W, 90);
     ctx.fillStyle = '#3B6DF0'; ctx.fillRect(0, 90, W, 4);
     ctx.fillStyle = '#FFFFFF'; ctx.font = 'bold 22px Inter, Arial, sans-serif';
     ctx.fillText('CDRRMO Account Ticket', 30, 45);
     ctx.fillStyle = 'rgba(255,255,255,0.7)'; ctx.font = '13px Inter, Arial, sans-serif';
-    ctx.fillText(createdUser.userType === 'eoc' ? 'EOC Personnel Account' : 'Responder Account', 30, 68);
+    ctx.fillText('Employee Account', 30, 68);
 
-    // details
     const rows: [string, string, boolean][] = [
       ['NAME', createdUser.name, false],
       ['EMAIL', createdUser.email, false],
@@ -1235,12 +1227,10 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
       y += 56;
     });
 
-    // dashed ticket divider
     ctx.strokeStyle = '#DFE4F0'; ctx.setLineDash([6, 5]); ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(20, 372); ctx.lineTo(W - 20, 372); ctx.stroke();
     ctx.setLineDash([]);
 
-    // footer
     ctx.fillStyle = '#66708A'; ctx.font = '12px Inter, Arial, sans-serif';
     ctx.fillText('Keep this ticket private. Change your password after first login.', 30, 398);
     ctx.fillText(`Issued: ${new Date().toLocaleString('en-US', { timeZone: 'Asia/Manila' })}`, 30, 418);
@@ -1258,10 +1248,10 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
 
   const handleCloseSuccessModal = () => { setShowSuccessModal(false); setCreatedUser(null); setSelectedUserType(null); };
 
-  const totalUsersCount = users.length;
-  const activeUsersCount = users.filter(u => u.status === 'active').length;
-  const inactiveUsersCount = users.filter(u => u.status === 'inactive').length;
-  const adminUsersCount = users.filter(u => u.type === 'admin').length;
+  const totalUsersCount = users.filter(u => !u.isDeleted).length;
+  const activeUsersCount = users.filter(u => u.status === 'active' && !u.isDeleted).length;
+  const inactiveUsersCount = users.filter(u => u.status === 'inactive' || u.isDeleted).length;
+  const adminUsersCount = users.filter(u => u.type === 'admin' && !u.isDeleted).length;
   const pendingResetCount = resetRequests.length;
   const pendingProfileCount = profileRequests.length;
   const pendingTotal = pendingResetCount + pendingProfileCount;
@@ -1307,7 +1297,6 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
                       <span className="notif-count">{pendingTotal} new</span>
                     </div>
                     <div className="notif-list">
-                      {/* ----- Password reset requests ----- */}
                       {resetRequests.map(req => (
                         <div key={req.id} className="notif-item">
                           <div className="notif-avatar">{(req.email || '?').charAt(0).toUpperCase()}</div>
@@ -1327,7 +1316,6 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
                         </div>
                       ))}
 
-                      {/* ----- Profile update requests ----- */}
                       {profileRequests.map(req => (
                         <div key={req.id} className="notif-item">
                           <div className="notif-avatar">{(req.responderName || req.email || '?').charAt(0).toUpperCase()}</div>
@@ -1358,7 +1346,14 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
 
       <div className="stats-grid">
         <div className="stat-card"><div className="stat-icon-wrapper"><div className="stat-icon users-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></div></div><div className="stat-content"><span className="stat-number">{totalUsersCount}</span><span className="stat-label">Total Listed</span><span className="stat-sub">All registered users</span></div></div>
-        <div className="stat-card"><div className="stat-icon-wrapper"><div className="stat-icon inactive-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="17" y1="17" x2="23" y2="17"/></svg></div></div><div className="stat-content"><span className="stat-number inactive-count">{inactiveUsersCount}</span><span className="stat-label">Archived Listed</span><span className="stat-sub">Inactive users</span></div></div>
+        <div
+          className={`stat-card stat-card-btn ${statusFilter === 'archive' ? 'active' : ''}`}
+          role="button"
+          tabIndex={0}
+          title="View archived accounts"
+          onClick={() => setStatusFilter('archive')}
+          onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') setStatusFilter('archive'); }}
+        ><div className="stat-icon-wrapper"><div className="stat-icon inactive-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="17" y1="17" x2="23" y2="17"/></svg></div></div><div className="stat-content"><span className="stat-number inactive-count">{inactiveUsersCount}</span><span className="stat-label">Archived Listed</span><span className="stat-sub">Inactive users</span></div></div>
         <div className="stat-card"><div className="stat-icon-wrapper"><div className="stat-icon admin-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></div></div><div className="stat-content"><span className="stat-number admin-count">{adminUsersCount}</span><span className="stat-label">Admin Users</span><span className="stat-sub">System administrators</span></div></div>
         <div className="stat-card"><div className="stat-icon-wrapper"><div className="stat-icon active-icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg></div></div><div className="stat-content"><span className="stat-number active-count">{activeUsersCount}</span><span className="stat-label">Active</span><span className="stat-sub">Currently active</span></div></div>
       </div>
@@ -1368,7 +1363,6 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
           <div className="search-filter-row">
             <div className="search-wrapper"><span className="search-icon">🔍</span><input type="text" placeholder="Search by name, role, email, or location..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="search-input" /></div>
 
-            {/* ---------- Role filter (custom dropdown) ---------- */}
             <div className="role-dd">
               <button
                 type="button"
@@ -1404,16 +1398,22 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
               <button className={`filter-btn ${statusFilter === 'all' ? 'active' : ''}`} onClick={() => setStatusFilter('all')}>All</button>
               <button className={`filter-btn ${statusFilter === 'active' ? 'active' : ''}`} onClick={() => setStatusFilter('active')}><span className="status-dot active-dot"></span>Active</button>
               <button className={`filter-btn ${statusFilter === 'inactive' ? 'active' : ''}`} onClick={() => setStatusFilter('inactive')}><span className="status-dot inactive-dot"></span>Inactive</button>
+              <button className={`filter-btn ${statusFilter === 'archive' ? 'active' : ''}`} onClick={() => setStatusFilter('archive')}>▣ Archive</button>
             </div>
           </div>
         </div>
 
         <div className="table-scroll-container">
           <table className="users-table">
-            <thead><tr><th>USER</th><th>ROLE</th><th>STATUS</th><th>LOCATION</th><th>CONTACT</th><th>JOINED</th><th>ACTION</th></tr></thead>
+            <thead>
+              {statusFilter === 'archive' ? (
+                <tr><th>USER</th><th>ROLE</th><th>LOCATION</th><th>CONTACT</th><th>DATE ARCHIVED</th><th>ACTION</th></tr>
+              ) : (
+                <tr><th>USER</th><th>ROLE</th><th>STATUS</th><th>LOCATION</th><th>CONTACT</th><th>JOINED</th><th>ACTION</th></tr>
+              )}
+            </thead>
             <tbody>
-              {/* ---------- Pending row: account waiting for the user to verify their email ---------- */}
-              {pendingUser && verifyStep === 'waiting' && (
+              {statusFilter !== 'archive' && pendingUser && verifyStep === 'waiting' && (
                 <tr className="pending-row">
                   <td>
                     <div className="user-info">
@@ -1437,7 +1437,7 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
                   </td>
                 </tr>
               )}
-              {currentUsers.map(user => (
+              {statusFilter !== 'archive' && currentUsers.map(user => (
                 <tr key={user.id}>
                   <td>
                     <div className="user-info">
@@ -1456,7 +1456,6 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
                   <td><div className="contact-info"><span className="contact-icon">📞</span>{user.phone || 'N/A'}</div></td>
                   <td><div className="joined-info"><span className="joined-icon">📅</span>{user.joinedDate || 'N/A'}</div></td>
                   <td>
-                    {/* ---------- 3-dot menu button ---------- */}
                     <div className="action-buttons">
                       <button
                         type="button"
@@ -1475,13 +1474,39 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
                   </td>
                 </tr>
               ))}
+
+              {statusFilter === 'archive' && currentUsers.map(user => (
+                <tr key={user.id}>
+                  <td>
+                    <div className="user-info">
+                      <div className="user-avatar-wrapper">
+                        <div className="user-avatar">
+                          {user.profile && user.profile !== 'https://i.imgur.com/HeIi0wU.png' ? <img src={user.profile} alt={user.name} /> : <span>{getInitials(user.name)}</span>}
+                        </div>
+                      </div>
+                      <div className="user-details"><p className="user-name">{user.name || 'Unnamed User'}</p><p className="user-email">{user.email || 'No email'}</p></div>
+                    </div>
+                  </td>
+                  <td><span className="role-badge" style={{ backgroundColor: getRoleBadgeColor(user.role) }}>{user.role || 'No Role'}</span></td>
+                  <td><div className="location-info"><span className="location-icon">📍</span>{user.department || 'N/A'}</div></td>
+                  <td><div className="contact-info"><span className="contact-icon">📞</span>{user.phone || 'N/A'}</div></td>
+                  <td><div className="joined-info"><span className="joined-icon">📅</span>{user.archivedDate || 'N/A'}</div></td>
+                  <td>
+                    <div className="action-buttons">
+                      <button type="button" className="restore-btn" title="Restore account" onClick={() => handleRestoreUser(user)}>
+                        <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="1 4 1 10 7 10" /><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" /></svg>
+                        Restore
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
             </tbody>
           </table>
         </div>
-        {filteredUsers.length === 0 && !pendingUser && <div className="empty-state"><p>No users found</p></div>}
+        {filteredUsers.length === 0 && (!pendingUser || statusFilter === 'archive') && <div className="empty-state"><p>{statusFilter === 'archive' ? 'No archived accounts' : 'No users found'}</p></div>}
       </div>
 
-      {/* ---------- 3-dot action popup (view/edit, activate/deactivate, delete) ---------- */}
       {actionMenu && (() => {
         const u = users.find(x => x.id === actionMenu.id);
         if (!u) return null;
@@ -1490,28 +1515,35 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
           <>
             <div className="action-menu-backdrop" onClick={close} />
             <div className="action-menu" style={{ top: actionMenu.top, left: actionMenu.left }}>
-              <button type="button" className="action-btn view-btn" title="View / Edit details" onClick={() => { close(); openDetails(u); }}>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></svg>
-              </button>
-              <button
-                type="button"
-                className={`action-btn status-toggle-btn ${u.status === 'active' ? 'deactivate-btn' : 'activate-btn'}`}
-                title={u.status === 'active' ? 'Deactivate' : 'Activate'}
-                onClick={() => { close(); handleToggleStatus(u); }}
-              >
-                {u.status === 'active'
-                  ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><circle cx="12" cy="12" r="10" /><line x1="4.93" y1="4.93" x2="19.07" y2="19.07" /></svg>
-                  : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /><polyline points="16 11 18 13 22 9" /></svg>}
-              </button>
-              <button type="button" className="action-btn delete-btn" title="Delete User" onClick={() => { close(); handleDeleteUser(u); }}>
-                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="3 6 5 6 21 6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg>
-              </button>
+              {u.isDeleted ? (
+                <button type="button" className="action-btn activate-btn" title="Restore" onClick={() => { close(); handleRestoreUser(u); }}>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><polyline points="1 4 1 10 7 10" /><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10" /></svg>
+                </button>
+              ) : (
+                <>
+                  <button type="button" className="action-btn view-btn" title="View / Edit details" onClick={() => { close(); openDetails(u); }}>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" /><circle cx="12" cy="12" r="3" /></svg>
+                  </button>
+                  <button
+                    type="button"
+                    className={`action-btn status-toggle-btn ${u.status === 'active' ? 'deactivate-btn' : 'activate-btn'}`}
+                    title={u.status === 'active' ? 'Deactivate' : 'Activate'}
+                    onClick={() => { close(); handleToggleStatus(u); }}
+                  >
+                    {u.status === 'active'
+                      ? <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><circle cx="12" cy="12" r="10" /><line x1="4.93" y1="4.93" x2="19.07" y2="19.07" /></svg>
+                      : <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /><polyline points="16 11 18 13 22 9" /></svg>}
+                  </button>
+                  <button type="button" className="action-btn delete-btn" title="Archive User" onClick={() => { close(); handleDeleteUser(u); }}>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><polyline points="3 6 5 6 21 6" /><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /></svg>
+                  </button>
+                </>
+              )}
             </div>
           </>
         );
       })()}
 
-      {/* ---------- View / Edit user details modal ---------- */}
       {showDetailsModal && detailsUser && (() => {
         const isEOC = detailsUser.userType === 'eoc';
         const rows: [string, string][] = [
@@ -1519,12 +1551,13 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
           ['Role', detailsUser.role],
           ['Email', detailsUser.email],
           ['Mobile number', detailsUser.phone || 'N/A'],
-          [isEOC ? 'ID / Badge' : 'Responder ID', detailsUser.badgeNumber || 'N/A'],
           ['Department', detailsUser.department || 'N/A'],
           ...(isEOC ? [] : [
             ['Team', editData.team || 'N/A'],
             ['Capabilities', editData.capabilities || 'N/A'],
             ['Gender', editData.gender || 'N/A'],
+            ['Birthdate', editData.birthDate || 'N/A'],
+            ['Contract', editData.contractType ? `${editData.contractType}: ${editData.contractStart} → ${editData.contractEnd}` : 'N/A'],
             ['Age', String(editData.age || 'N/A')],
           ] as [string, string][]),
           ['Status (civil)', editData.civilStatus || 'N/A'],
@@ -1548,7 +1581,6 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
                 <button className="close-btn" onClick={closeDetails}>✕</button>
               </div>
 
-              {/* ---------- Profile update request being reviewed ---------- */}
               {reviewRequest && (
                 <div style={{ margin: '12px 20px 0', background: '#FEF3C7', border: '1px solid #FCD34D', borderRadius: 8, padding: '10px 14px' }}>
                   <p style={{ margin: 0, fontSize: 13, fontWeight: 700, color: '#92400E' }}>
@@ -1639,21 +1671,19 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
                           </select>
                         </div>
                         <div className="form-group">
-                          <label>Age</label>
-                          <input
-                            type="text"
-                            inputMode="numeric"
-                            placeholder="e.g. 25"
-                            maxLength={3}
-                            value={editData.age}
-                            onChange={handleEditAgeChange}
-                            className={editAgeError ? 'has-error' : ''}
-                          />
+                          <label>Birthdate</label>
+                          <input type="date" max={todayStr()} value={editData.birthDate} onChange={handleEditBirthChange} className={editAgeError ? 'has-error' : ''} />
                           {editAgeError && <span className="vot-field-hint error">{editAgeError}</span>}
                         </div>
                       </div>
                       <div className="form-row">
-                        <ComboField label="Team" value={editData.team} options={TEAM_OPTIONS} onChange={(v) => setEditData((p: any) => ({ ...p, team: v }))} />
+                        <div className="form-group">
+                          <label>Age</label>
+                          <input type="text" className="auto-field" value={editData.age} readOnly />
+                          <small>Auto-computed from birthdate</small>
+                        </div>
+                      </div>
+                      <div className="form-row">
                         <ComboField label="Capabilities" value={editData.capabilities} options={CAPABILITIES_OPTIONS} onChange={(v) => setEditData((p: any) => ({ ...p, capabilities: v }))} />
                       </div>
                     </>
@@ -1670,8 +1700,7 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
                       <label>Status</label>
                       <select value={editData.civilStatus} onChange={setEdit('civilStatus')}>
                         <option value="">Select status</option>
-                        <option value="Single">Single</option>
-                        <option value="Married">Married</option>
+                        {CIVIL_STATUS_OPTIONS.map(s => <option key={s} value={s}>{s}</option>)}
                       </select>
                     </div>
                   </div>
@@ -1746,10 +1775,13 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
       {showUserTypeModal && (
         <div className="modal-overlay" onClick={() => setShowUserTypeModal(false)}>
           <div className="modal-box user-type-modal" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header"><div className="modal-header-left"><div className="modal-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg></div><div className="modal-title-section"><h3>Add User</h3><p>Select the type of user you want to create</p></div></div><button className="close-btn" onClick={() => setShowUserTypeModal(false)}>✕</button></div>
+            <div className="modal-header"><div className="modal-header-left"><div className="modal-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg></div><div className="modal-title-section"><h3>Add User</h3><p>Create a new employee account</p></div></div><button className="close-btn" onClick={() => setShowUserTypeModal(false)}>✕</button></div>
             <div className="user-type-options">
-              <div className="user-type-option" onClick={() => handleUserTypeSelect('eoc')}><div className="user-type-icon eoc-icon"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M12 2L2 7l10 5 10-5-10-5z"></path><path d="M2 17l10 5 10-5"></path><path d="M2 12l10 5 10-5"></path></svg></div><div className="user-type-info"><h4>EOC Personnel</h4><p>Create an account for EOC access</p></div><span className="user-type-arrow">→</span></div>
-              <div className="user-type-option" onClick={() => handleUserTypeSelect('responder')}><div className="user-type-icon responder-icon"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M12 8v4l3 3"></path><circle cx="12" cy="12" r="10"></circle></svg></div><div className="user-type-info"><h4>Responder</h4><p>Create an account for field responders</p></div><span className="user-type-arrow">→</span></div>
+              <div className="user-type-option" onClick={() => handleUserTypeSelect('responder')}>
+                <div className="user-type-icon responder-icon"><svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg></div>
+                <div className="user-type-info"><h4>Employee</h4><p>Create an account for an employee</p></div>
+                <span className="user-type-arrow">→</span>
+              </div>
             </div>
           </div>
         </div>
@@ -1758,10 +1790,8 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
       {showModal && (
         <div className="modal-overlay" onClick={closeAddModal}>
           <div className="modal-box" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header"><div className="modal-header-left"><div className="modal-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg></div><div className="modal-title-section"><h3>Add {selectedUserType === 'eoc' ? 'EOC Personnel' : 'Responder'}</h3></div></div><button className="close-btn" onClick={closeAddModal}>✕</button></div>
-            {/* noValidate: our own validation (below) shows every problem at once instead of the browser's one-at-a-time tooltip */}
+            <div className="modal-header"><div className="modal-header-left"><div className="modal-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"></path><circle cx="12" cy="7" r="4"></circle></svg></div><div className="modal-title-section"><h3>Add Employee</h3></div></div><button className="close-btn" onClick={closeAddModal}>✕</button></div>
             <form onSubmit={handleAddUser} noValidate>
-              {/* ---------- Validation summary ---------- */}
               {formBanner && (
                 <div
                   role="alert"
@@ -1771,7 +1801,6 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
                 </div>
               )}
 
-              {/* ---------- Profile photo ---------- */}
               <div className="profile-upload-section">
                 <div className="profile-preview">
                   {previewUrl ? (
@@ -1789,128 +1818,74 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
                 </label>
               </div>
 
-              {/* ---------- Personal information ---------- */}
               <div className="credentials-section"><div className="credentials-divider">Personal information</div></div>
 
-              {selectedUserType === 'eoc' ? (
-                <div className="eoc-fields">
-                  <div className="form-row">
-                    <div className="form-group">
-                      <label>Full name<span className="required">*</span></label>
-                      <input
-                        type="text"
-                        placeholder="e.g. Juan Dela Cruz"
-                        value={formData.name}
-                        onChange={setField('name')}
-                        className={formErrors.name ? 'has-error' : ''}
-                        required
-                      />
-                      {renderError('name')}
-                    </div>
-                    {renderSelect('Status', 'status', ['Single', 'Married'])}
+              <div className="responder-fields">
+                <div className="form-row">
+                  <div className="form-group">
+                    <label>First name<span className="required">*</span></label>
+                    <input type="text" placeholder="First name" value={formData.firstName} onChange={setField('firstName')} className={formErrors.firstName ? 'has-error' : ''} required />
+                    {renderError('firstName')}
+                  </div>
+                  <div className="form-group">
+                    <label>Last name<span className="required">*</span></label>
+                    <input type="text" placeholder="Last name" value={formData.lastName} onChange={setField('lastName')} className={formErrors.lastName ? 'has-error' : ''} required />
+                    {renderError('lastName')}
                   </div>
                 </div>
-              ) : (
-                <div className="responder-fields">
-                  <div className="form-row">
-                    <div className="form-group">
-                      <label>First name<span className="required">*</span></label>
-                      <input
-                        type="text"
-                        placeholder="First name"
-                        value={formData.firstName}
-                        onChange={setField('firstName')}
-                        className={formErrors.firstName ? 'has-error' : ''}
-                        required
-                      />
-                      {renderError('firstName')}
-                    </div>
-                    <div className="form-group">
-                      <label>Last name<span className="required">*</span></label>
-                      <input
-                        type="text"
-                        placeholder="Last name"
-                        value={formData.lastName}
-                        onChange={setField('lastName')}
-                        className={formErrors.lastName ? 'has-error' : ''}
-                        required
-                      />
-                      {renderError('lastName')}
-                    </div>
+                <div className="form-row">
+                  {renderSelect('Gender', 'gender', ['Male', 'Female'])}
+                  <div className="form-group">
+                    <label>Birthdate<span className="required">*</span></label>
+                    <input type="date" max={todayStr()} value={formData.birthDate} onChange={handleBirthChange} className={formErrors.birthDate ? 'has-error' : ''} required />
+                    {renderError('birthDate')}
                   </div>
-                  <div className="form-row">
-                    <div className="form-group">
-                      <label>Responder ID</label>
-                      <input type="text" className="auto-field" value={formData.responderId} readOnly />
-                      <small>Auto-generated</small>
-                    </div>
-                    {renderSelect('Gender', 'gender', ['Male', 'Female'])}
+                </div>
+                <div className="form-row">
+                  <div className="form-group">
+                    <label>Age</label>
+                    <input type="text" className="auto-field" value={formData.age} readOnly />
+                    <small>Auto-computed from birthdate</small>
                   </div>
-                  <div className="form-row">
-                    <div className="form-group">
-                      <label>Age<span className="required">*</span></label>
-                      <input
-                        type="text"
-                        inputMode="numeric"
-                        placeholder="e.g. 25"
-                        maxLength={3}
-                        value={formData.age}
-                        onChange={handleAgeChange}
-                        className={formErrors.age ? 'has-error' : ''}
-                        required
-                      />
-                      {renderError('age')}
-                    </div>
-                    {renderSelect('Status', 'status', ['Single', 'Married'])}
+                  {renderSelect('Status', 'status', CIVIL_STATUS_OPTIONS)}
+                </div>
+                <div className="form-row">
+                  {renderSelect('Role', 'role', RESPONDER_ROLES)}
+                  {renderSelect('Contract', 'contractType', CONTRACT_OPTIONS)}
+                </div>
+                <div className="form-row">
+                  <div className="form-group">
+                    <label>Contract start<span className="required">*</span></label>
+                    <input type="date" value={formData.contractStart} onChange={handleContractStartChange} className={formErrors.contractStart ? 'has-error' : ''} required />
+                    {renderError('contractStart')}
                   </div>
-                  <div className="form-row">
-                    <ComboField label="Role" value={formData.role} options={RESPONDER_ROLES} required error={formErrors.role} onChange={(v) => updateForm('role', v)} />
+                  <div className="form-group">
+                    <label>Contract end</label>
+                    <input type="date" className="auto-field" value={formData.contractEnd} readOnly />
+                    <small>Auto: start + {CONTRACT_MONTHS} months</small>
                   </div>
+                </div>
 
-                  <div className="credentials-section"><div className="credentials-divider">Team &amp; capabilities</div></div>
-                  <div className="form-row">
-                    <ComboField label="Team" value={formData.team} options={TEAM_OPTIONS} required error={formErrors.team} onChange={(v) => updateForm('team', v)} />
-                    <ComboField label="Capabilities" value={formData.capabilities} options={CAPABILITIES_OPTIONS} required error={formErrors.capabilities} onChange={(v) => updateForm('capabilities', v)} />
-                  </div>
-                </div>
-              )}
-
-              {/* ---------- Contact ---------- */}
-              <div className="credentials-section"><div className="credentials-divider">Contact</div></div>
-              <div className="form-row">
-                <div className="form-group">
-                  <label>Email<span className="required">*</span></label>
-                  <input
-                    type="email"
-                    placeholder="name@gmail.com"
-                    value={formData.email}
-                    onChange={setField('email')}
-                    className={formErrors.email ? 'has-error' : ''}
-                    required
-                  />
-                  {formErrors.email
-                    ? renderError('email')
-                    : <small>A verification link will be sent to this email.</small>}
-                </div>
-                <div className="form-group">
-                  <label>Mobile number<span className="required">*</span></label>
-                  <input
-                    type="tel"
-                    inputMode="numeric"
-                    placeholder="09XXXXXXXXX"
-                    value={formData.phone}
-                    onChange={handlePhoneChange}
-                    className={phoneError || formErrors.phone ? 'has-error' : ''}
-                    required
-                  />
-                  {phoneError
-                    ? <span className="vot-field-hint error">{phoneError}</span>
-                    : renderError('phone')}
+                <div className="credentials-section"><div className="credentials-divider">Team &amp; capabilities</div></div>
+                <div className="form-row">
+                  <ComboField label="Capabilities" value={formData.capabilities} options={CAPABILITIES_OPTIONS} required error={formErrors.capabilities} onChange={(v) => updateForm('capabilities', v)} />
                 </div>
               </div>
 
-              {/* ---------- Credentials ---------- */}
-              <div className="credentials-section"><div className="credentials-divider">Account password</div></div>
+              <div className="credentials-section"><div className="credentials-divider">Account credentials</div></div>
+              <div className="form-row">
+                <div className="form-group">
+                  <label>Email<span className="required">*</span></label>
+                  <input type="email" placeholder="name@gmail.com" value={formData.email} onChange={setField('email')} className={formErrors.email ? 'has-error' : ''} required />
+                  {renderError('email')}
+                </div>
+                <div className="form-group">
+                  <label>Mobile number<span className="required">*</span></label>
+                  <input type="tel" inputMode="numeric" placeholder="09XXXXXXXXX" value={formData.phone} onChange={handlePhoneChange} className={formErrors.phone || phoneError ? 'has-error' : ''} required />
+                  {renderError('phone')}
+                  {phoneError && !formErrors.phone && <span className="vot-field-hint error">{phoneError}</span>}
+                </div>
+              </div>
               <div className="form-row">
                 <div className="form-group">
                   <label>Password<span className="required">*</span></label>
@@ -1923,109 +1898,76 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
                       onBlur={() => setPwFocused(false)}
                       required
                     />
-                    <button type="button" className="password-toggle-btn" onClick={() => setShowPassword(!showPassword)} aria-label="Toggle password visibility">{showPassword ? '🙈' : '👁'}</button>
+                    <button type="button" className="toggle-password" onClick={() => setShowPassword(p => !p)}>
+                      {showPassword ? '🙈' : '👁️'}
+                    </button>
                   </div>
                   {renderError('password')}
                 </div>
                 <div className="form-group">
                   <label>Confirm password<span className="required">*</span></label>
                   <div className={`password-input-wrapper ${formErrors.confirmPassword ? 'has-error' : ''}`}>
-                    <input type={showConfirmPassword ? 'text' : 'password'} value={formData.confirmPassword} onChange={setField('confirmPassword')} required />
-                    <button type="button" className="password-toggle-btn" onClick={() => setShowConfirmPassword(!showConfirmPassword)} aria-label="Toggle confirm password visibility">{showConfirmPassword ? '🙈' : '👁'}</button>
+                    <input
+                      type={showConfirmPassword ? 'text' : 'password'}
+                      value={formData.confirmPassword}
+                      onChange={setField('confirmPassword')}
+                      onFocus={() => setPwFocused(true)}
+                      onBlur={() => setPwFocused(false)}
+                      required
+                    />
+                    <button type="button" className="toggle-password" onClick={() => setShowConfirmPassword(p => !p)}>
+                      {showConfirmPassword ? '🙈' : '👁️'}
+                    </button>
                   </div>
                   {renderError('confirmPassword')}
                 </div>
               </div>
 
-              {/* Live password requirements */}
-              {(pwFocused || PASSWORD_RULES.some(r => !r.test(formData.password))) && (
-                <ul className="pw-live-list">
-                  {PASSWORD_RULES.map(r => {
-                    const ok = r.test(formData.password);
-                    return (
-                      <li key={r.key} className={ok ? 'ok' : 'bad'}>
-                        <span className="pw-rule-icon">{ok ? '✓' : '✕'}</span>{r.label}
-                      </li>
-                    );
-                  })}
-                </ul>
+              {pwFocused && (
+                <div
+                  className={`pw-hint ${PASSWORD_RULES.every(r => r.test(formData.password)) ? 'ok' : ''}`}
+                  role="status"
+                >
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                  </svg>
+                  <span>At least 12 characters, including uppercase, lowercase, a number, and a special character.</span>
+                </div>
               )}
 
-              <div style={{ marginBottom: 4 }}>
-                <button type="button" className="regenerate-btn" onClick={regeneratePassword}>↻ Generate new password</button>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 12 }}>
+                <button type="button" className="ghost-btn" onClick={regeneratePassword} style={{ fontSize: 12 }}>🔄 Regenerate password</button>
               </div>
 
-              <div className="modal-actions" style={{ padding: '20px 0 0' }}>
-                <button type="button" className="cancel-btn" onClick={closeAddModal}>Cancel</button>
-                <button type="submit" className="save-btn" disabled={isCreating || uploadingImage}>{isCreating || uploadingImage ? 'Sending verification...' : `Create ${selectedUserType === 'eoc' ? 'EOC Personnel' : 'Responder'}`}</button>
+              <div className="modal-actions">
+                <button type="button" className="cancel-btn" onClick={closeAddModal} disabled={isCreating}>Cancel</button>
+                <button type="submit" className="save-btn" disabled={isCreating}>{isCreating ? 'Creating...' : 'Create Employee'}</button>
               </div>
             </form>
           </div>
         </div>
       )}
 
-      {/* ---------- Password requirements popup ---------- */}
-      {showPasswordRules && (
-        <div className="modal-overlay" onClick={() => setShowPasswordRules(false)}>
-          <div className="modal-box pw-rules-modal" onClick={(e) => e.stopPropagation()}>
+      {showVerifyModal && pendingUser && (
+        <div className="modal-overlay" onClick={() => setShowVerifyModal(false)}>
+          <div className="modal-box" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 480 }}>
             <div className="modal-header">
-              <div className="modal-header-left">
-                <div className="modal-title-section">
-                  <h3>Password requirements</h3>
-                  <p>The password must meet all rules before the account can be created.</p>
-                </div>
-              </div>
-              <button className="close-btn" onClick={() => setShowPasswordRules(false)}>✕</button>
+              <div className="modal-header-left"><div className="modal-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M4 4h16c1.1 0 2 .9 2 2v12c0 1.1-.9 2-2 2H4c-1.1 0-2-.9-2-2V6c0-1.1.9-2 2-2z"/><polyline points="22,6 12,13 2,6"/></svg></div><div className="modal-title-section"><h3>Verify Email</h3><p>A verification link was sent to {pendingUser.email}</p></div></div>
+              <button className="close-btn" onClick={() => setShowVerifyModal(false)}>✕</button>
             </div>
             <div style={{ padding: 20 }}>
-              <ul className="pw-rules-list">
-                {PASSWORD_RULES.map(r => {
-                  const ok = r.test(formData.password);
-                  return (
-                    <li key={r.key} className={ok ? 'ok' : 'bad'}>
-                      <span className="pw-rule-icon">{ok ? '✓' : '✕'}</span>{r.label}
-                    </li>
-                  );
-                })}
-              </ul>
+              <div style={{ background: '#EFF6FF', border: '1px solid #BFDBFE', borderRadius: 8, padding: '14px 16px', marginBottom: 16 }}>
+                <p style={{ fontSize: 13, color: '#1E40AF', margin: 0, lineHeight: 1.6 }}>
+                  Ask the new employee to open the verification link sent to <strong>{pendingUser.email}</strong>.
+                  The account will be finalized automatically once verified. You can close this popup — a PENDING row will remain in the table.
+                </p>
+              </div>
+              {verifyError && <div style={{ background: '#FEF2F2', color: '#DC2626', padding: '8px 12px', borderRadius: 6, border: '1px solid #FCA5A5', fontSize: 13, marginBottom: 12 }}>{verifyError}</div>}
+              {verifyInfo && <div style={{ background: '#F0FDF4', color: '#15803D', padding: '8px 12px', borderRadius: 6, border: '1px solid #BBF7D0', fontSize: 13, marginBottom: 12 }}>{verifyInfo}</div>}
               <div className="modal-actions">
-                <button type="button" className="cancel-btn" onClick={() => { regeneratePassword(); setShowPasswordRules(false); }}>Generate strong password</button>
-                <button type="button" className="save-btn" onClick={() => setShowPasswordRules(false)}>Fix password</button>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {/* ---------- Email verification popup (account is created after the user verifies) ---------- */}
-      {verifyStep === 'waiting' && showVerifyModal && pendingRef.current && (
-        <div className="modal-overlay">
-          <div className="modal-box" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 460 }}>
-            <div className="modal-header">
-              <div className="modal-header-left">
-                <div className="modal-title-section">
-                  <h3>Verify email first</h3>
-                  <p>The account is created only after the user verifies.</p>
-                </div>
-              </div>
-            </div>
-            <div style={{ padding: 20 }}>
-              <div style={{ background: '#FEF3C7', border: '1px solid #FCD34D', borderRadius: 8, padding: '12px 16px', marginBottom: 14 }}>
-                <p style={{ margin: 0, fontSize: 13, color: '#92400E' }}>📧 A verification link was sent to:</p>
-                <p style={{ margin: '6px 0 0', fontSize: 15, fontWeight: 700, color: '#92400E' }}>{pendingRef.current.email}</p>
-              </div>
-              <p style={{ fontSize: 13, margin: '0 0 8px' }}>
-                Ask the user to open the link (check Spam too). Keep this window open —
-                the account will be created automatically once they verify.
-              </p>
-              <p style={{ fontSize: 13, margin: '0 0 8px' }}>⏳ Waiting for verification…</p>
-              {verifyInfo && <div style={{ background: '#dcfce7', color: '#15803d', padding: '8px 12px', borderRadius: 6, fontSize: 13, marginBottom: 8 }}>{verifyInfo}</div>}
-              {verifyError && <div style={{ background: '#FEF2F2', color: '#DC2626', padding: '8px 12px', borderRadius: 6, border: '1px solid #FCA5A5', fontSize: 13, marginBottom: 8 }}>{verifyError}</div>}
-              <div className="modal-actions">
-                <button type="button" className="cancel-btn" onClick={cancelVerification}>Cancel</button>
-                <button type="button" className="cancel-btn" onClick={handleResendVerification} disabled={isResending}>{isResending ? 'Sending...' : 'Resend link'}</button>
-                {/* OK hides the popup; we keep waiting in the background and the table shows "Pending" */}
-                <button type="button" className="save-btn" onClick={() => { setShowVerifyModal(false); setVerifyError(''); setVerifyInfo(''); checkVerified(false); }}>OK</button>
+                <button type="button" className="cancel-btn" onClick={cancelVerification} disabled={isResending}>Cancel</button>
+                <button type="button" className="ghost-btn" onClick={handleResendVerification} disabled={isResending}>{isResending ? 'Resending...' : 'Resend link'}</button>
+                <button type="button" className="save-btn" onClick={() => checkVerified(true)}>I&apos;ve verified</button>
               </div>
             </div>
           </div>
@@ -2034,11 +1976,46 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
 
       {showSuccessModal && createdUser && (
         <div className="modal-overlay" onClick={handleCloseSuccessModal}>
-          <div className="modal-box success-modal" onClick={(e) => e.stopPropagation()}>
-             <div className="modal-header"><div className="modal-header-left"><div className="modal-icon success-icon"><svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" strokeLinecap="round" strokeLinejoin="round"/><polyline points="22 4 12 14.01 9 11.01" strokeLinecap="round" strokeLinejoin="round"/></svg></div><div className="modal-title-section"><h3 style={{ color: '#86EFAC' }}>Account Created Successfully</h3><p>Email verified. Please provide these credentials to the user.</p></div></div><button className="close-btn" onClick={handleCloseSuccessModal}>✕</button></div>
-            <div className="success-modal-body" style={{ padding: '20px' }}>
-              <div className="credential-card"><div className="credential-item"><span className="credential-label">👤 Name</span><span className="credential-value">{createdUser.name}</span></div><div className="credential-item"><span className="credential-label">📧 Email</span><span className="credential-value">{createdUser.email}</span></div><div className="credential-item"><span className="credential-label">🔑 Password</span><span className="credential-value" style={{ fontFamily: 'monospace' }}>{createdUser.password}</span></div><div className="credential-item"><span className="credential-label">📋 Role</span><span className="credential-value">{createdUser.role}</span></div></div>
-              <div className="success-actions" style={{ display: 'flex', gap: '10px', marginTop: '12px' }}><button className="copy-btn" onClick={handleCopyCredentials} style={{ flex: 1, padding: '10px 16px', background: '#3B6DF0', color: 'white', border: 'none', borderRadius: '8px', cursor: 'pointer' }}>Copy Credentials</button><button className="copy-btn" onClick={handleDownloadTicket} style={{ flex: 1, padding: '10px 16px', background: '#0B1A3E', color: 'white', border: 'none', borderRadius: '8px', cursor: 'pointer' }}>⬇ Download Ticket</button><button className="done-btn" onClick={handleCloseSuccessModal} style={{ padding: '10px 24px', background: '#0F1F4A', color: 'white', border: 'none', borderRadius: '8px', cursor: 'pointer' }}>Done</button></div>
+          <div className="modal-box" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 520 }}>
+            <div className="modal-header">
+              <div className="modal-header-left"><div className="modal-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><polyline points="22 4 12 14.01 9 11.01"/></svg></div><div className="modal-title-section"><h3>Account Created</h3><p>The employee can now log in</p></div></div>
+              <button className="close-btn" onClick={handleCloseSuccessModal}>✕</button>
+            </div>
+            <div style={{ padding: 20 }}>
+              <div style={{ background: '#F0FDF4', border: '1px solid #BBF7D0', borderRadius: 8, padding: '14px 16px', marginBottom: 16 }}>
+                <p style={{ fontSize: 13, color: '#15803D', margin: 0, fontWeight: 600 }}>✅ Account created successfully!</p>
+                <p style={{ fontSize: 12.5, color: '#15803D', margin: '4px 0 0' }}>Share these credentials with the employee. They should change their password after first login.</p>
+              </div>
+              <div style={{ background: '#F8FAFC', border: '1px solid #E2E8F0', borderRadius: 8, padding: 16 }}>
+                <div style={{ marginBottom: 10 }}><span style={{ fontSize: 11, fontWeight: 600, color: '#64748B' }}>NAME</span><p style={{ margin: '2px 0 0', fontWeight: 600 }}>{createdUser.name}</p></div>
+                <div style={{ marginBottom: 10 }}><span style={{ fontSize: 11, fontWeight: 600, color: '#64748B' }}>EMAIL</span><p style={{ margin: '2px 0 0', fontWeight: 600 }}>{createdUser.email}</p></div>
+                <div style={{ marginBottom: 10 }}><span style={{ fontSize: 11, fontWeight: 600, color: '#64748B' }}>PASSWORD</span><p style={{ margin: '2px 0 0', fontWeight: 600, fontFamily: 'monospace' }}>{createdUser.password}</p></div>
+                <div><span style={{ fontSize: 11, fontWeight: 600, color: '#64748B' }}>ROLE</span><p style={{ margin: '2px 0 0', fontWeight: 600 }}>{createdUser.role}</p></div>
+              </div>
+              <div className="modal-actions" style={{ paddingTop: 16 }}>
+                <button type="button" className="cancel-btn" onClick={handleDownloadTicket}>Download ticket</button>
+                <button type="button" className="ghost-btn" onClick={handleCopyCredentials}>Copy credentials</button>
+                <button type="button" className="save-btn" onClick={handleCloseSuccessModal}>Done</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {showPasswordRules && (
+        <div className="modal-overlay" onClick={() => setShowPasswordRules(false)}>
+          <div className="modal-box" onClick={(e) => e.stopPropagation()} style={{ maxWidth: 420 }}>
+            <div className="modal-header"><div className="modal-header-left"><div className="modal-icon"><svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"><rect x="3" y="11" width="18" height="11" rx="2" ry="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg></div><div className="modal-title-section"><h3>Password Requirements</h3></div></div><button className="close-btn" onClick={() => setShowPasswordRules(false)}>✕</button></div>
+            <div style={{ padding: 20 }}>
+              <div className="pw-hint">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                </svg>
+                <span>At least 12 characters, including uppercase, lowercase, a number, and a special character.</span>
+              </div>
+              <div className="modal-actions" style={{ paddingTop: 16 }}>
+                <button type="button" className="save-btn" onClick={() => setShowPasswordRules(false)}>OK</button>
+              </div>
             </div>
           </div>
         </div>

@@ -9,8 +9,7 @@
   /* Navy theme — matches the app header */
   --navy: #0B1A3E;
   --navy-2: #12265A;
-  /* Changed accent from sky blue to navy */
-  --accent: #0B1A3E; 
+  --accent: #0B1A3E;
   --accent-bright: #12265A;
 
   --bg: #EEF1F8;
@@ -21,8 +20,7 @@
   --forest: #0F1F4A;
   --forest-deep: #0B1A3E;
   --forest-tint: #E3E9F7;
-  /* Changed clay from sky blue to navy */
-  --clay: #0B1A3E; 
+  --clay: #0B1A3E;
   --clay-soft: #E1E9FD;
   --gold: #B7862A;
   --gold-soft: #F8EFD9;
@@ -122,7 +120,7 @@ body,
 
 .fr-search:focus-within {
   border-color: var(--navy);
-  box-shadow: 0 0 0 3px rgba(11, 26, 62, 0.16); /* Changed shadow to navy */
+  box-shadow: 0 0 0 3px rgba(11, 26, 62, 0.16);
 }
 
 .fr-search input {
@@ -242,7 +240,6 @@ body,
   flex-wrap: wrap;
 }
 
-/* title + subtitle on one line */
 .fr-list-head-top > div:first-child {
   display: flex;
   align-items: baseline;
@@ -314,8 +311,10 @@ body,
 
 /* ---------- Table ---------- */
 .fr-list-items-full {
-  --fr-cols: minmax(170px, 1.1fr) minmax(110px, 0.8fr) minmax(150px, 2fr)
-    minmax(130px, 1.1fr) minmax(130px, 1fr) minmax(130px, 1.1fr) 24px;
+  /* 8 columns: ID, Report Type, Incident, Location, Responder, Submitted, Status, Chevron */
+  --fr-cols: minmax(170px, 1.1fr) minmax(140px, 0.95fr) minmax(110px, 0.8fr)
+    minmax(150px, 2fr) minmax(130px, 1.1fr) minmax(130px, 1fr)
+    minmax(130px, 1.1fr) 24px;
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -346,7 +345,7 @@ body,
   letter-spacing: 0.07em;
 }
 
-/* ---------- Rows: clean white, no per-type color ---------- */
+/* ---------- Rows ---------- */
 .fr-row {
   position: relative;
   min-height: 58px;
@@ -415,7 +414,7 @@ body,
   box-shadow: 0 0 0 3px var(--forest-tint);
 }
 
-/* Incident type — same navy-outline badge for every type */
+/* Incident type badge */
 .fr-type-badge {
   display: inline-block;
   max-width: 100%;
@@ -433,7 +432,6 @@ body,
   white-space: nowrap;
 }
 
-/* Small dot before the type text */
 .fr-type-badge::before {
   content: '';
   display: inline-block;
@@ -445,7 +443,7 @@ body,
   vertical-align: middle;
 }
 
-/* Location — single line with ellipsis */
+/* Location */
 .fr-c-loc {
   color: var(--ink);
   opacity: 0.75;
@@ -496,7 +494,7 @@ body,
   text-overflow: ellipsis;
 }
 
-/* Status pill — navy, shrinks to its column, shows "…" if it runs out of room */
+/* Status pill */
 .fr-li-status {
   display: inline-block;
   max-width: 100%;
@@ -577,7 +575,7 @@ body,
 }
 
 /* ============================================
-   FULL-PAGE REPORT VIEW (report only)
+   FULL-PAGE REPORT VIEW
    ============================================ */
 .fr-report-full {
   flex: 1 1 auto;
@@ -604,7 +602,7 @@ body,
 }
 
 /* ============================================
-   Buttons (used in report controls)
+   Buttons
    ============================================ */
 .fr-btn {
   border: none;
@@ -637,7 +635,6 @@ body,
   color: var(--navy);
 }
 
-/* Download / print buttons */
 .fr-doc-controls {
   display: flex;
   gap: 10px;
@@ -651,7 +648,7 @@ body,
 }
 
 /* ============================================
-   Final report document — Responder Final Report form
+   Final report document (on-screen form)
    ============================================ */
 .frd-doc {
   width: 100%;
@@ -664,7 +661,6 @@ body,
   overflow: hidden;
 }
 
-/* Title bar — navy banner, same as the app header */
 .frd-title-bar {
   display: flex;
   justify-content: space-between;
@@ -672,7 +668,7 @@ body,
   gap: 16px;
   padding: 20px 22px;
   background: linear-gradient(135deg, var(--navy) 0%, var(--navy-2) 100%);
-  border-bottom: 3px solid var(--navy); /* Changed border from sky blue to navy */
+  border-bottom: 3px solid var(--navy);
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
 }
@@ -703,7 +699,6 @@ body,
   white-space: nowrap;
 }
 
-/* Sections */
 .frd-section {
   border-bottom: 1px solid var(--frd-line);
 }
@@ -716,10 +711,9 @@ body,
   color: var(--navy);
   background: var(--forest-tint);
   border-bottom: 1px solid var(--frd-line);
-  border-left: none; /* Removed the 4px navy left border */
+  border-left: none;
 }
 
-/* Bordered cell grid (the gap shows the background as cell borders) */
 .frd-grid {
   display: grid;
   grid-template-columns: repeat(var(--cols, 4), minmax(0, 1fr));
@@ -772,7 +766,6 @@ body,
   border-bottom: 1px solid var(--ink-soft);
 }
 
-/* Checkbox rows */
 .frd-checks {
   display: flex;
   flex-wrap: wrap;
@@ -816,7 +809,6 @@ body,
   border-color: var(--forest);
 }
 
-/* Final outcome / remarks */
 .frd-outcome {
   display: grid;
   grid-template-columns: 1fr 2fr;
@@ -829,11 +821,17 @@ body,
   background: #fff;
 }
 
-/* ---------- Responsive ---------- */
+/* ============================================
+   RESPONSIVE BREAKPOINTS
+   ============================================ */
 @media (max-width: 1100px) {
   .fr-list-items-full {
-    --fr-cols: minmax(170px, 1fr) minmax(100px, 0.8fr) minmax(140px, 2fr)
-      minmax(130px, 1fr) 24px;
+    --fr-cols: minmax(170px, 1fr) minmax(130px, 0.9fr) minmax(100px, 0.8fr)
+      minmax(140px, 2fr) minmax(130px, 1fr) minmax(110px, 0.9fr) 24px;
+  }
+  .fr-row .fr-c-date,
+  .fr-table-head .fr-th:nth-child(6) {
+    display: none;
   }
   .hide-md {
     display: none;
@@ -865,6 +863,18 @@ body,
     flex-direction: column;
     align-items: stretch;
   }
+
+  .fr-list-items-full {
+    --fr-cols: minmax(160px, 1.2fr) minmax(100px, 0.8fr) minmax(130px, 2fr) minmax(110px, 1fr) 24px;
+  }
+  .fr-row .fr-c-rt,
+  .fr-table-head .fr-th:nth-child(2) {
+    display: none;
+  }
+  .fr-row .fr-c-resp,
+  .fr-table-head .fr-th:nth-child(5) {
+    display: none;
+  }
 }
 
 @media (max-width: 700px) {
@@ -876,14 +886,38 @@ body,
   }
   .fr-row {
     padding: 14px 18px;
-    row-gap: 6px;
+    row-gap: 8px;
+    grid-template-areas:
+      "id     go"
+      "rt     go"
+      "inc    go"
+      "loc    go"
+      "resp   go"
+      "date   go"
+      "status go";
   }
-  .fr-c-loc {
-    grid-column: 1 / -1;
-    grid-row: 3;
+  .fr-c-id { grid-area: id; }
+  .fr-c-rt { grid-area: rt; }
+  .fr-c-inc { grid-area: inc; }
+  .fr-c-loc { grid-area: loc; }
+  .fr-c-resp { grid-area: resp; }
+  .fr-c-date { grid-area: date; }
+  .fr-li-status { grid-area: status; }
+  .fr-c-go { grid-area: go; align-self: center; }
+
+  .fr-row .fr-c-rt,
+  .fr-row .fr-c-resp,
+  .fr-row .fr-c-date,
+  .fr-row .fr-li-status {
+    display: flex;
+  }
+
+  .fr-c-id, .fr-c-rt, .fr-c-inc, .fr-c-loc, .fr-c-resp, .fr-c-date, .fr-li-status {
+    padding-bottom: 4px;
+    border-bottom: 1px solid var(--line);
   }
   .fr-c-go {
-    display: none;
+    display: flex;
   }
 }
 
@@ -898,7 +932,7 @@ body,
   }
 
   .fr-row {
-    padding: 14px 18px;
+    padding: 12px 16px;
   }
 
   .fr-list-pane-full .fr-list-head {
@@ -909,9 +943,13 @@ body,
     padding-left: 18px;
     padding-right: 18px;
   }
+
+  .fr-c-date {
+    display: none !important;
+  }
 }
 
-/* ---------- Print / Download: professional black & white form ---------- */
+/* ---------- Print / Download ---------- */
 @media print {
   @page {
     size: A4;
@@ -952,7 +990,7 @@ body,
 }
 
 /* ============================================
-   NEW TITLE LAYOUT
+   Title layout
    ============================================ */
 .fr-topbar-title-group {
   display: flex;
@@ -1075,7 +1113,7 @@ body,
   font-weight: 800;
 }
 .fr-cal-day.selected {
-  background: var(--navy); /* Changed from sky blue to navy */
+  background: var(--navy);
   color: #fff;
   font-weight: 700;
   border-color: #000;
@@ -1092,7 +1130,7 @@ body,
   border: none;
   font-family: inherit;
   font-size: 14px;
-  color: var(--navy); /* Changed from sky blue to navy */
+  color: var(--navy);
   cursor: pointer;
 }
 .fr-cal-foot button:hover {
@@ -1100,18 +1138,40 @@ body,
 }
 
 /* ============================================
-   Toolbar: filter dropdown + search + date (one aligned row)
+   Toolbar: title on top, filters on a row below
    ============================================ */
 .fr-topbar-title-row .fr-count {
   font-size: 13px;
   padding: 3px 10px;
 }
 
+/* List view: title on the left, filters on the right, all on ONE line */
+.fr-topbar:has(.fr-toolbar) {
+  flex-wrap: nowrap;
+  padding: 10px 22px;
+}
+
+.fr-topbar-title-group {
+  flex-shrink: 0;
+}
+
 .fr-toolbar {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: 10px;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  min-width: 0;
+}
+
+/* Search box shrinks first if space gets tight */
+.fr-toolbar .fr-search {
+  flex: 0 1 300px;
+  min-width: 160px;
+}
+
+.fr-toolbar .fr-select {
+  flex-shrink: 0;
 }
 
 .fr-toolbar .fr-search,
@@ -1123,7 +1183,7 @@ body,
 }
 
 .fr-select {
-  width: 190px;
+  width: 180px;
   padding: 0 34px 0 12px;
   border: 1px solid var(--line);
   background-color: var(--bg);
@@ -1142,43 +1202,86 @@ body,
 }
 
 .fr-select:focus {
-  border-color: var(--navy); /* Changed from sky blue to navy */
-  box-shadow: 0 0 0 3px rgba(11, 26, 62, 0.16); /* Changed to navy */
+  border-color: var(--navy);
+  box-shadow: 0 0 0 3px rgba(11, 26, 62, 0.16);
 }
 
+/* ============================================
+   Date pill — light, same style as the dropdowns
+   ============================================ */
 .fr-date-wrap {
   position: relative;
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
 }
 
 .fr-date-pill {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-width: 190px;
-  padding: 0 10px 0 12px;
-  background: var(--forest);
-  color: #fff;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 14px;
+  font-weight: 600;
   cursor: pointer;
+  user-select: none;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.fr-date-pill:hover {
+  border-color: var(--navy);
+}
+
+.fr-date-wrap:focus-within .fr-date-pill,
+.fr-date-pill:active {
+  border-color: var(--navy);
+  box-shadow: 0 0 0 3px rgba(11, 26, 62, 0.16);
 }
 
 .fr-date-icon {
   display: flex;
+  align-items: center;
+  color: var(--ink-soft);
 }
 
 .fr-date-text {
-  flex: 1;
-  font-size: 13.5px;
-  font-weight: 600;
   white-space: nowrap;
 }
 
 .fr-date-clear {
-  background: transparent;
+  background: none;
   border: none;
-  color: #fff;
-  cursor: pointer;
-  display: flex;
   padding: 0;
+  margin-left: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--ink-soft);
+  font-size: 12px;
+  cursor: pointer;
+  border-radius: 50%;
+  width: 18px;
+  height: 18px;
+  transition: background 0.15s ease, color 0.15s ease;
+}
+
+.fr-date-clear:hover {
+  background: var(--line);
+  color: var(--ink);
+}
+
+@media (max-width: 1100px) {
+  .fr-topbar:has(.fr-toolbar) {
+    flex-wrap: wrap;
+  }
+  .fr-toolbar {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
 }
 
 @media (max-width: 900px) {
@@ -1220,7 +1323,59 @@ body,
 }
 
 /* ============================================
-   PRINT-ONLY REPORT LAYOUT  (.frp-*)
+   Report Type column (list)
+   ============================================ */
+.fr-rt-badge {
+  display: inline-block;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 5px 10px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.fr-rt-badge.final {
+  background: var(--forest-tint);
+  color: var(--navy);
+}
+
+.fr-rt-badge.patient {
+  background: #fff;
+  color: var(--navy);
+  border: 1.5px solid var(--navy);
+}
+
+/* Patient report label (on-screen title bar) */
+.frd-type-label {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 3px 10px;
+  border-radius: 4px;
+  background: #fff;
+  color: var(--navy);
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+/* ============================================
+   PRINT-ONLY FINAL REPORT LAYOUT (.frp-*)
+   Formal, one-page A4 (210 x 297 mm).
+
+   - The page is a fixed-height flex column, so the report
+     ALWAYS fills exactly one sheet and never spills over.
+   - No photos  -> the free space is shared out evenly, so the
+                   text sections breathe and spread over the page.
+   - With photos -> the photo section takes most of the free space
+                   and the photos scale down to fit inside it,
+                   so the text spacing tightens automatically.
+   (For Letter / short bond paper: change size: A4 above to
+    "8.5in 11in" and --frp-page-h below to 278mm.)
    ============================================ */
 .frp-doc {
   display: none;
@@ -1228,103 +1383,129 @@ body,
 
 @media print {
   .frp-doc {
+    --frp-page-h: 296mm; /* A4 = 297mm; 1mm less avoids a blank 2nd page */
+
     display: flex !important;
     flex-direction: column;
     box-sizing: border-box;
     width: 100%;
-    min-height: 285mm;
-    padding: 14mm 14mm 10mm;
+    height: var(--frp-page-h);
+    max-height: var(--frp-page-h);
+    overflow: hidden;
+    padding: 14mm 16mm 10mm;
     background: #fff !important;
     color: #000 !important;
     font-family: 'Inter', Arial, sans-serif;
+    break-after: avoid;
+    page-break-after: avoid;
   }
 
+  .frp-doc * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* ----- Letterhead ----- */
   .frp-title-block {
-    border-bottom: 2px solid #000;
-    padding-bottom: 8px;
-    margin-bottom: 10px;
+    flex: 0 0 auto;
+    text-align: center;
+    padding-bottom: 4mm;
+    margin-bottom: 4mm;
+    border-bottom: 3px double #000;
   }
   .frp-org {
-    font-size: 9.5pt;
+    font-size: 9pt;
     font-weight: 700;
-    letter-spacing: 0.02em;
-    margin-bottom: 6px;
+    letter-spacing: 0.14em;
+    margin-bottom: 2.5mm;
   }
   .frp-title {
     margin: 0;
     font-size: 21pt;
     font-weight: 800;
     text-transform: uppercase;
-    letter-spacing: 0.01em;
+    letter-spacing: 0.06em;
     color: #000;
   }
   .frp-sub {
-    margin-top: 3px;
-    font-size: 8.5pt;
-    color: #444;
+    margin-top: 1.5mm;
+    font-size: 8pt;
+    letter-spacing: 0.16em;
+    color: #333;
     text-transform: uppercase;
   }
 
+  /* ----- Sections (share the free space evenly) ----- */
   .frp-section {
+    flex: 1 1 auto;
+    flex-shrink: 0;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
     break-inside: avoid;
-    margin-bottom: 8px;
   }
   .frp-head {
-    margin: 0 0 4px;
-    padding: 0 0 2px;
-    font-size: 10.5pt;
+    flex: 0 0 auto;
+    margin: 0 0 2mm;
+    padding: 0 0 1.2mm;
+    font-size: 10pt;
     font-weight: 800;
     text-transform: uppercase;
+    letter-spacing: 0.05em;
     color: #000;
-    border-bottom: 1.5px solid #000;
+    border-bottom: 1.4px solid #000;
   }
 
   .frp-grid {
+    flex: 1 1 auto;
     display: grid;
-    column-gap: 14px;
-    row-gap: 5px;
+    column-gap: 6mm;
+    row-gap: 3mm;
+    align-content: space-evenly; /* spreads the rows when there is spare room */
   }
   .frp-cell {
     display: flex;
     flex-direction: column;
-    gap: 1px;
+    justify-content: flex-end;
+    gap: 1mm;
     min-width: 0;
+    padding-bottom: 1mm;
+    border-bottom: 0.5pt solid #9a9a9a;
   }
   .frp-label {
-    font-size: 7pt;
+    font-size: 6.5pt;
     font-weight: 700;
     text-transform: uppercase;
-    letter-spacing: 0.04em;
-    color: #222;
+    letter-spacing: 0.07em;
+    color: #333;
   }
   .frp-value {
-    font-size: 10pt;
+    font-size: 10.5pt;
     line-height: 1.3;
     color: #000;
     overflow-wrap: anywhere;
   }
   .frp-sign {
     display: block;
-    height: 22px;
-    border-bottom: 1px solid #000;
+    height: 9mm;
   }
 
   /* Check-in row */
   .frp-checkrow {
     display: flex;
     align-items: center;
-    gap: 22px;
-    margin: 2px 0 6px;
+    gap: 7mm;
+    margin: 0 0 3mm;
   }
   .frp-check {
     display: inline-flex;
     align-items: center;
-    gap: 6px;
+    gap: 2mm;
     font-size: 9pt;
   }
   .frp-box {
-    width: 11px;
-    height: 11px;
+    width: 3.4mm;
+    height: 3.4mm;
     border: 1.2px solid #000;
     display: inline-flex;
     align-items: center;
@@ -1335,56 +1516,353 @@ body,
     color: #000;
   }
 
-  /* Photo box */
-  .frp-photo-box {
-    border: 1px solid #777;
-    padding: 14px 18px;
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
+  /* ----- Photos ----- */
+  /* no photos: same share of space as the other sections */
+  .frp-photos.no-photos {
+    flex: 1 1 auto;
   }
-  .frp-photo-item {
+  /* with photos: takes most of the free space; photos shrink to fit */
+  .frp-photos.has-photos {
+    flex: 5 1 0;
+    flex-shrink: 1;
+    min-height: 60mm;
+  }
+
+  .frp-photo-box {
+    flex: 1 1 auto;
+    min-height: 0;
+    box-sizing: border-box;
+    border: 1px solid #000;
+    padding: 3mm;
+    display: grid;
+    gap: 3mm;
+    grid-auto-rows: minmax(0, 1fr);
+  }
+  .frp-photo-box.empty {
     display: flex;
     align-items: center;
-    gap: 36px;
+    justify-content: center;
+    min-height: 14mm;
+    font-size: 9pt;
+    letter-spacing: 0.04em;
+    color: #333;
+  }
+  .frp-photo-item {
+    margin: 0;
+    min-width: 0;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 1.5mm;
     break-inside: avoid;
   }
   .frp-photo-item img {
-    width: 76px;
-    height: 100px;
-    object-fit: cover;
-    border: 1px solid #999;
+    flex: 1 1 0;
+    min-height: 0;
+    width: 100%;
+    object-fit: contain;
+    background: #f4f4f4;
+    border: 0.5pt solid #999;
   }
-  .frp-photo-text {
-    display: flex;
-    flex-direction: column;
-    gap: 6px;
-    font-size: 8.5pt;
-  }
-  .frp-photo-text strong {
-    font-size: 9pt;
+  .frp-photo-item figcaption {
+    flex: 0 0 auto;
+    font-size: 6.5pt;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-align: center;
     text-transform: uppercase;
-  }
-  .frp-photo-text em {
-    font-style: normal;
-    font-size: 7.5pt;
-    color: #555;
+    color: #333;
   }
 
-  /* Footer pinned to the bottom of the page */
+  /* ----- Footer ----- */
   .frp-footer {
+    flex: 0 0 auto;
+    margin-top: 4mm;
+    padding-top: 2mm;
+    border-top: 1px solid #000;
+    display: flex;
+    justify-content: space-between;
+    font-size: 6.5pt;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    color: #444;
+  }
+}
+
+/* ============================================
+   PATIENT PRINT LAYOUT (.fpp-*) — paper form look
+   ============================================ */
+.fpp-doc {
+  display: none;
+}
+
+@media print {
+  .fpp-doc {
+    display: flex !important;
+    flex-direction: column;
+    box-sizing: border-box;
+    width: 100%;
+    min-height: 285mm;
+    padding: 10mm 12mm 8mm;
+    background: #fff !important;
+    color: #000 !important;
+    font-family: 'Inter', Arial, sans-serif;
+  }
+
+  .fpp-doc * {
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .fpp-header {
+    display: grid;
+    grid-template-columns: 1fr 2fr 1fr;
+    align-items: center;
+    gap: 8px;
+    padding-bottom: 6px;
+  }
+  .fpp-org {
+    font-size: 9pt;
+    font-weight: 800;
+  }
+  .fpp-label-tag {
+    display: inline-block;
+    margin-top: 4px;
+    padding: 2px 8px;
+    border: 1.5px solid #000;
+    font-size: 8pt;
+    font-weight: 800;
+    letter-spacing: 0.08em;
+  }
+  .fpp-header-center {
+    text-align: center;
+  }
+  .fpp-conf {
+    font-size: 20pt;
+    font-weight: 900;
+    letter-spacing: 0.02em;
+    line-height: 1;
+  }
+  .fpp-ttl {
+    font-size: 14pt;
+    font-weight: 800;
+    margin-top: 2px;
+  }
+  .fpp-hot {
+    font-size: 7.5pt;
+    font-weight: 700;
+    margin-top: 3px;
+  }
+  .fpp-header-right {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 2px;
+    text-align: right;
+  }
+
+  .fpp-form {
+    border: 1.5px solid #000;
+    border-bottom: none;
+  }
+  .fpp-row {
+    display: flex;
+    border-bottom: 1.5px solid #000;
+    break-inside: avoid;
+  }
+  .fpp-c {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+    min-width: 0;
+    padding: 3px 6px 4px;
+    border-right: 1px solid #000;
+    min-height: 11mm;
+    box-sizing: border-box;
+  }
+  .fpp-c:last-child {
+    border-right: none;
+  }
+  .fpp-c.tall {
+    min-height: 26mm;
+  }
+  .fpp-l {
+    font-size: 6.5pt;
+    font-weight: 800;
+    text-transform: uppercase;
+    letter-spacing: 0.03em;
+    color: #000;
+  }
+  .fpp-l.big {
+    font-size: 8.5pt;
+    margin-right: 6px;
+  }
+  .fpp-v {
+    font-size: 9.5pt;
+    line-height: 1.3;
+    overflow-wrap: anywhere;
+    white-space: pre-wrap;
+  }
+
+  .fpp-chk {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    font-size: 8.5pt;
+  }
+  .fpp-bx {
+    width: 11px;
+    height: 11px;
+    border: 1.2px solid #000;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 9px;
+    font-weight: 800;
+    line-height: 1;
+    flex-shrink: 0;
+  }
+  .fpp-bx.sm {
+    width: 10px;
+    height: 10px;
+    font-size: 8px;
+  }
+
+  .fpp-hist {
+    align-items: center;
+    padding: 4px 6px;
+    gap: 10px;
+  }
+  .fpp-hist-label {
+    width: 22mm;
+    flex-shrink: 0;
+    font-size: 6.5pt;
+    font-weight: 800;
+    text-transform: uppercase;
+  }
+  .fpp-hist-grid {
+    flex: 1;
+    display: grid;
+    grid-template-columns: repeat(4, 1fr);
+    gap: 4px 10px;
+  }
+
+  .fpp-vitals {
+    width: 100%;
+    border-collapse: collapse;
+    border-bottom: 1.5px solid #000;
+    break-inside: avoid;
+  }
+  .fpp-vitals th,
+  .fpp-vitals td {
+    border: 1px solid #000;
+    border-top: none;
+    padding: 3px 6px;
+    font-size: 8.5pt;
+    text-align: left;
+    height: 7mm;
+    vertical-align: top;
+  }
+  .fpp-vitals th {
+    font-size: 7.5pt;
+    font-weight: 800;
+    text-align: center;
+    height: auto;
+    background: #f1f1f1 !important;
+  }
+  .fpp-vitals th small {
+    display: block;
+    font-size: 5.5pt;
+    font-weight: 600;
+  }
+  .fpp-vitals th:first-child,
+  .fpp-vitals td:first-child {
+    border-left: none;
+  }
+  .fpp-vitals th:last-child,
+  .fpp-vitals td:last-child {
+    border-right: none;
+  }
+
+  .fpp-injury {
+    display: grid;
+    grid-template-columns: 30mm 1fr 1.6fr;
+    border-bottom: 1.5px solid #000;
+    break-inside: avoid;
+  }
+  .fpp-inj-list {
+    padding: 4px 6px;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+    font-size: 8pt;
+  }
+  .fpp-inj-item {
+    display: flex;
+    align-items: center;
+    gap: 4px;
+    text-transform: lowercase;
+  }
+  .fpp-inj-item b {
+    display: inline-block;
+    min-width: 12px;
+    text-transform: none;
+  }
+  .fpp-inj-figs {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 4px;
+    gap: 4px;
+  }
+  .fpp-figs {
+    display: flex;
+    gap: 14px;
+    align-items: flex-end;
+  }
+  .fpp-inj-locs {
+    font-size: 7pt;
+    line-height: 1.3;
+    text-align: left;
+    align-self: stretch;
+  }
+  .fpp-treat {
+    padding: 4px 6px;
+    border-left: 1px solid #000;
+    display: flex;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .fpp-treat-text {
+    flex: 1;
+    min-height: 40mm;
+    font-size: 9.5pt;
+    line-height: 6.2mm;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+    background-image: repeating-linear-gradient(
+      to bottom,
+      transparent 0,
+      transparent calc(6.2mm - 1px),
+      #777 calc(6.2mm - 1px),
+      #777 6.2mm
+    );
+  }
+
+  .fpp-dis {
+    align-items: center;
+    gap: 16px;
+    padding: 5px 6px;
+    flex-wrap: wrap;
+  }
+
+  .fpp-footer {
     margin-top: auto;
     padding-top: 6px;
-    border-top: 1px solid #777;
     display: flex;
     justify-content: space-between;
     font-size: 6.5pt;
     text-transform: uppercase;
     color: #555;
-  }
-
-  .frp-doc * {
-    -webkit-print-color-adjust: exact;
-    print-color-adjust: exact;
   }
 }

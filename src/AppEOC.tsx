@@ -7,10 +7,15 @@
 //    - A module-level store (`responderStore`) is the single source of truth.
 //    - It writes to localStorage SYNCHRONOUSLY on every mutation.
 //    - It NEVER removes a responder unless the Firestore doc explicitly
-//      reports status === 'resolved' for that responder.
+//      reports status === 'resolved' OR 'declined' for that responder.
 //    - The cache survives page reloads, browser restarts, tab close, logout,
 //      and navigation to other EOC pages.
-//    - Only the responder's own device can clear its pin, by going 'resolved'.
+//    - Only the responder's own device can clear its pin, by going 'resolved'
+//      (mission complete) or 'declined' (dispatch declined).
+//
+// ✅ DECLINE: When the assigned responder declines the dispatch, Listener 2
+//    removes that responder from the persistent store immediately, so the
+//    responder marker, route line and distance bubble vanish from the map.
 //
 // ✅ SETTINGS DROPDOWN (top navbar, right side):
 //    - <EOCSettings /> is defined in this file (see below).
@@ -163,8 +168,8 @@ function upsertResponder(id: string, loc: ResponderLocation) {
 }
 
 /**
- * Remove a responder ONLY when the Firestore doc explicitly says 'resolved'.
- * This is the ONLY removal path.
+ * Remove a responder ONLY when the Firestore doc explicitly says
+ * 'resolved' or 'declined'. These are the ONLY removal paths.
  */
 function removeResponder(id: string, reason: string) {
   if (responderStore.data[id]) {
@@ -1032,6 +1037,7 @@ const normalizeStatus = (raw?: string): string => {
   if (s === 'dispatched') return 'dispatched';
   if (s === 'backup') return 'backup';
   if (s === 'resolved' || s === 'completed') return 'resolved';
+  if (s === 'declined') return 'declined';
   return s;
 };
 
@@ -1139,6 +1145,8 @@ const AppEOC: React.FC<AppEOCProps> = ({ onLogout }) => {
   // =====================================================
   // LISTENER 2 — responder_tracking
   // Uses upsertResponder / removeResponder on the persistent store.
+  // ✅ 'declined' → responder pin is removed immediately.
+  // ✅ 'resolved' → responder pin is removed + notification marked resolved.
   // =====================================================
   useEffect(() => {
     const db = getFirestore();
@@ -1153,6 +1161,16 @@ const AppEOC: React.FC<AppEOCProps> = ({ onLogout }) => {
 
         snap.docs.forEach((docSnap) => {
           const data = docSnap.data();
+
+          // ✅ DECLINED: the assigned responder declined the dispatch →
+          //    remove their pin immediately. This MUST run BEFORE the
+          //    lat/lng checks below, because a declined doc may have no GPS
+          //    and would otherwise hit an early return and never be removed.
+          if (normalizeStatus(data.status) === 'declined') {
+            removeResponder(docSnap.id, `responder_tracking/${docSnap.id} → declined`);
+            return;
+          }
+
           const rawLat = data.lat;
           const rawLng = data.lng;
 
@@ -1171,7 +1189,7 @@ const AppEOC: React.FC<AppEOCProps> = ({ onLogout }) => {
 
           const status = normalizeStatus(data.status);
 
-          // ---- RESOLVED: the ONLY path that removes a pin ----
+          // ---- RESOLVED: removes a pin (together with 'declined' above) ----
           if (status === 'resolved') {
             completedIds.add(incidentId);
             seenIds.add(docSnap.id);
@@ -1259,7 +1277,7 @@ const AppEOC: React.FC<AppEOCProps> = ({ onLogout }) => {
         // ✅ IMPORTANT: Do NOT remove responders that are simply missing
         //    from this snapshot. Firestore snapshots may omit docs briefly
         //    during reconnects, and we want the pin to persist regardless.
-        //    Only 'resolved' removes pins (handled above).
+        //    Only 'resolved' and 'declined' remove pins (handled above).
 
         console.log(
           `[AppEOC] 📡 Snapshot: active=${seenIds.size}, resolved=${completedIds.size}, store=${Object.keys(responderStore.data).length}`
@@ -1471,7 +1489,7 @@ const AppEOC: React.FC<AppEOCProps> = ({ onLogout }) => {
     try {
       sessionStorage.removeItem('selectedIncidentForMap');
       // ✅ DO NOT clear the responder store on logout.
-      //    Pins must persist until each responder is resolved.
+      //    Pins must persist until each responder is resolved or declines.
 
       if (onLogout) {
         await onLogout();
@@ -1607,7 +1625,7 @@ const AppEOC: React.FC<AppEOCProps> = ({ onLogout }) => {
 
       {activePage === 'dashboard' && (
         <div className={`dashboard-content ${sidebarOpen ? '' : 'sidebar-closed'}`}>
-          
+
           {/* ✅ Centered Top Stats Overlay */}
           <div className="top-stats-overlay">
             {/* ✅ HEARTBEAT: the `has-active` class pumps the border while incidents > 0 */}

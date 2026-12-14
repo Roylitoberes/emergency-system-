@@ -37,7 +37,6 @@ interface MessageBoxProps {
 interface Message {
   id: number | string;
   sender: string;
-  avatar: string;
   message: string;
   time: string;
   unread: boolean;
@@ -47,21 +46,18 @@ interface Message {
   lng?: number | null;
 }
 
-const AVATAR_POOL = [
-  'https://randomuser.me/api/portraits/men/1.jpg',
-  'https://randomuser.me/api/portraits/women/2.jpg',
-  'https://randomuser.me/api/portraits/men/3.jpg',
-  'https://randomuser.me/api/portraits/women/4.jpg',
-  'https://randomuser.me/api/portraits/men/5.jpg',
-];
+// Same default image and initials rule as Manage Users
+const DEFAULT_PROFILE = 'https://i.imgur.com/HeIi0wU.png';
 
-const avatarFor = (key: string) => {
-  let hash = 0;
-  for (let i = 0; i < key.length; i++) {
-    hash = (hash * 31 + key.charCodeAt(i)) >>> 0;
-  }
-  return AVATAR_POOL[hash % AVATAR_POOL.length];
-};
+const getInitials = (name: string) =>
+  !name
+    ? '??'
+    : name.split(' ').length === 1
+    ? name.charAt(0).toUpperCase()
+    : name.split(' ').map((n) => n[0]).join('').toUpperCase().slice(0, 2);
+
+const normName = (name: string) =>
+  (name || '').trim().replace(/\s+/g, ' ').toLowerCase();
 
 // ============================================================
 // ✅ SOUND HELPERS (module-level, shared across mounts)
@@ -166,12 +162,11 @@ const backupRequestToMessage = (docSnap: any): Message => {
   const responderName = data.responderName || data.responder || 'Responder';
   const description = (data.description || '').toString().trim();
 
-  const reportId = (data.reportId || data.incidentId || '').toString().trim();
-  const reportTag = reportId ? ` [${reportId}]` : '';
+  const isDeclined = category.toLowerCase().includes('declined');
 
   const messageText = description
-    ? `${category}${reportTag} — ${description}`
-    : `${category}${reportTag}`;
+    ? `${category} — ${isDeclined ? 'Reason: ' : ''}${description}`
+    : category;
 
   let displayTime = 'Just now';
   const raw = data.createdAt;
@@ -204,12 +199,6 @@ const backupRequestToMessage = (docSnap: any): Message => {
     type = 'urgent';
   else type = 'alert';
 
-  const realPhoto =
-    typeof data.responderPhoto === 'string' &&
-    data.responderPhoto.startsWith('http')
-      ? data.responderPhoto
-      : null;
-
   const lat =
     typeof data.lat === 'number'
       ? data.lat
@@ -226,7 +215,6 @@ const backupRequestToMessage = (docSnap: any): Message => {
   return {
     id,
     sender: responderName,
-    avatar: realPhoto ?? avatarFor(responderName + id),
     message: messageText,
     time: displayTime,
     unread: !(data.isRead === true || data.read === true),
@@ -250,6 +238,9 @@ const MessageBox: React.FC<MessageBoxProps> = ({
   const [blinkingId, setBlinkingId] = useState<number | string | null>(null);
   // ✅ NEW: controls the "Are you sure you want to delete all?" popup
   const [showDeleteAllConfirm, setShowDeleteAllConfirm] = useState(false);
+  // Profiles from Manage Users, used for the card avatar
+  const [managedUsers, setManagedUsers] = useState<any[]>([]);
+  const [appUsers, setAppUsers] = useState<any[]>([]);
 
   const dropdownRefs = useRef<{ [key: string]: HTMLDivElement | null }>({});
   const alertedMessageIdsRef = useRef<Set<string>>(new Set());
@@ -354,6 +345,55 @@ const MessageBox: React.FC<MessageBoxProps> = ({
       stopNotificationSound();
     };
   }, []);
+
+  // ============================================================
+  // ✅ PROFILE PHOTOS — same source as Manage Users
+  // ============================================================
+  useEffect(() => {
+    const db = getFirestore();
+    const watch = (name: string, save: (rows: any[]) => void) =>
+      onSnapshot(
+        collection(db, name),
+        (snap) => save(snap.docs.map((d) => ({ ...d.data(), docId: d.id }))),
+        (error) => console.warn(`Could not read ${name}:`, error?.message)
+      );
+
+    const unsubManaged = watch('manage_users', setManagedUsers);
+    const unsubUsers = watch('users', setAppUsers);
+
+    return () => {
+      unsubManaged();
+      unsubUsers();
+    };
+  }, []);
+
+  // Match by user ID first, then email, then name
+  const findProfilePhoto = (message: Message): string | null => {
+    const data = message.raw || {};
+    const everyone = [...managedUsers, ...appUsers];
+    const ids = [data.responderId, data.responderUid, data.uid, data.userId]
+      .filter(Boolean)
+      .map(String);
+    const email = (data.responderEmail || data.email || '').toLowerCase();
+    const name = normName(message.sender);
+
+    const hasPhoto = (u: any) => u.profile && u.profile !== DEFAULT_PROFILE;
+    const matchers = [
+      (u: any) =>
+        ids.some((id) =>
+          [u.uid, u.docId, u.badgeNumber, u.responderId].includes(id)
+        ),
+      (u: any) => !!email && (u.email || '').toLowerCase() === email,
+      (u: any) =>
+        normName(u.name || u.fullName || u.displayName || u.userName) === name,
+    ];
+
+    for (const matches of matchers) {
+      const found = everyone.filter(matches);
+      if (found.length > 0) return found.find(hasPhoto)?.profile ?? null;
+    }
+    return null;
+  };
 
   // ============================================================
   // ✅ CLICK-OUTSIDE — set up ONCE, reads ref
@@ -588,6 +628,7 @@ const MessageBox: React.FC<MessageBoxProps> = ({
                 ) : (
                   messages.map((message) => {
                     const color = getTypeColor(message.type);
+                    const photo = findProfilePhoto(message);
                     const isBlinking = blinkingId === message.id;
                     const hasLocation =
                       message.lat !== null && message.lng !== null;
@@ -616,7 +657,11 @@ const MessageBox: React.FC<MessageBoxProps> = ({
 
                         <div className="msg-avatar-wrapper">
                           <div className="msg-avatar">
-                            <img src={message.avatar} alt={message.sender} />
+                            {photo ? (
+                              <img src={photo} alt={message.sender} />
+                            ) : (
+                              <span>{getInitials(message.sender)}</span>
+                            )}
                           </div>
                           <div
                             className="msg-type-icon"

@@ -90,20 +90,17 @@ interface ResponderInfo {
   incidentId: string;
 }
 
-// ✅ Available responder (from manage_users)
-interface AvailableResponder {
+// ✅ Available TEAM (from the `teams` collection created in Create Team)
+interface AvailableTeam {
   id: string;
   name: string;
-  role: string;
   type: string;
-  capability: string;
-  eta: string;
+  leaderId: string;
+  leaderName: string;
+  // leader first, then the other members (de-duplicated)
+  members: { id: string; name: string }[];
   code: string;
-  station?: string;
-  profile?: string;
-  phone?: string;
-  specialization?: string;
-  status: string;
+  eta: string;
 }
 
 type ResolveResult =
@@ -126,79 +123,20 @@ type ResolveResult =
     };
 
 // ============================================================
-// Helpers for mapping responder roles → unit info
+// Team helpers
 // ============================================================
-const getUnitTypeFromRole = (role: string): string => {
-  const roleMap: { [key: string]: string } = {
-    'Fire Responder': 'Fire Truck',
-    'Police Officer': 'Patrol Unit',
-    'Medical Staff': 'Ambulance',
-    'Rescue Team': 'Rescue Unit',
-    Paramedic: 'Ambulance',
-    Volunteer: 'Rescue Unit',
-    'EOC Personnel': 'EOC Unit',
-    'EOC Dispatcher': 'EOC Unit',
-    'EOC Manager': 'EOC Unit',
-    'EOC Supervisor': 'EOC Unit',
-    'EOC Coordinator': 'EOC Unit',
-  };
-  return roleMap[role] || 'Response Unit';
+const TEAM_LIFETIME_MS = 24 * 60 * 60 * 1000;
+
+// Reads a Firestore Timestamp, {seconds}, or an ISO string
+const teamToMs = (v: any): number => {
+  if (!v) return 0;
+  if (typeof v?.toMillis === 'function') return v.toMillis();
+  if (typeof v?.seconds === 'number') return v.seconds * 1000;
+  return Date.parse(v) || 0;
 };
 
-const getCapabilityFromRole = (role: string): string => {
-  const capabilityMap: { [key: string]: string } = {
-    'Fire Responder': 'Fire Suppression',
-    'Police Officer': 'Traffic Control & Security',
-    'Medical Staff': 'Medical Support',
-    'Rescue Team': 'Search & Rescue',
-    Paramedic: 'Emergency Medical Response',
-    Volunteer: 'General Response',
-    'EOC Personnel': 'Emergency Coordination',
-    'EOC Dispatcher': 'Emergency Dispatch',
-    'EOC Manager': 'Emergency Management',
-    'EOC Supervisor': 'Emergency Supervision',
-    'EOC Coordinator': 'Emergency Coordination',
-  };
-  return capabilityMap[role] || 'Emergency Response';
-};
-
-const getUnitCode = (_name: string, role: string): string => {
-  const prefixMap: { [key: string]: string } = {
-    'Fire Responder': 'BFP',
-    'Police Officer': 'PNP',
-    'Medical Staff': 'MED',
-    'Rescue Team': 'RSC',
-    Paramedic: 'PAR',
-    Volunteer: 'VOL',
-    'EOC Personnel': 'EOC',
-    'EOC Dispatcher': 'DSP',
-    'EOC Manager': 'MGR',
-    'EOC Supervisor': 'SUP',
-    'EOC Coordinator': 'COR',
-  };
-  const prefix = prefixMap[role] || 'RES';
-  const randomNum = Math.floor(Math.random() * 100)
-    .toString()
-    .padStart(3, '0');
-  return `${prefix}-${randomNum}`;
-};
-
-const getETA = (role: string): string => {
-  const etaMap: { [key: string]: string } = {
-    'Fire Responder': '6 mins',
-    'Police Officer': '8 mins',
-    'Medical Staff': '5 mins',
-    'Rescue Team': '8 mins',
-    Paramedic: '5 mins',
-    Volunteer: '10 mins',
-    'EOC Personnel': '5 mins',
-    'EOC Dispatcher': '5 mins',
-    'EOC Manager': '5 mins',
-    'EOC Supervisor': '5 mins',
-    'EOC Coordinator': '5 mins',
-  };
-  return etaMap[role] || '8 mins';
-};
+const getTeamCode = (type: string): string =>
+  `TM-${(type || 'RES').replace(/[^a-zA-Z]/g, '').slice(0, 3).toUpperCase() || 'RES'}`;
 
 const getSeverity = (type: string): string => {
   const typeLower = type.toLowerCase();
@@ -1426,8 +1364,9 @@ const MonitorIncidentStatus: React.FC<MonitorIncidentStatusProps> = ({
 
   const [showDispatchModal, setShowDispatchModal] = useState(false);
   const [dispatchTargetIncident, setDispatchTargetIncident] = useState<Incident | null>(null);
-  const [availableResponders, setAvailableResponders] = useState<AvailableResponder[]>([]);
-  const [selectedResponderIds, setSelectedResponderIds] = useState<string[]>([]);
+  // ✅ Teams (from Create Team) instead of individual responder accounts
+  const [availableTeams, setAvailableTeams] = useState<AvailableTeam[]>([]);
+  const [selectedTeamIds, setSelectedTeamIds] = useState<string[]>([]);
   const [dispatchLoading, setDispatchLoading] = useState(false);
   const [dispatchError, setDispatchError] = useState<string | null>(null);
   const [isDispatchingBackup, setIsDispatchingBackup] = useState(false);
@@ -1963,210 +1902,246 @@ const MonitorIncidentStatus: React.FC<MonitorIncidentStatusProps> = ({
     return null;
   };
 
+  // ============================================================
+  // ✅ DISPATCH BACKUP — now by TEAM (from Create Team)
+  // ============================================================
   const handleOpenViewDispatch = async (incident: Incident) => {
     console.log('[DISPATCH] Opening dispatch modal for incident:', incident.id);
 
     setDispatchTargetIncident(incident);
-    setAvailableResponders([]);
-    setSelectedResponderIds([]);
+    setAvailableTeams([]);
+    setSelectedTeamIds([]);
     setDispatchError(null);
     setDispatchSuccess(false);
     setDispatchLoading(true);
     setShowDispatchModal(true);
 
     try {
-      const db = firestore;
-      const respondersList: AvailableResponder[] = [];
-      const seenIds = new Set<string>();
+      const snap = await getDocs(collection(firestore, 'teams'));
+      const nowMs = Date.now();
 
-      try {
-        const manageUsersRef = collection(db, 'manage_users');
-        const manageUsersSnap = await getDocs(manageUsersRef);
+      const alreadyDispatched = (incident.dispatchedUnits || '')
+        .split(',')
+        .map((n) => n.trim().toLowerCase())
+        .filter(Boolean);
 
-        console.log(`📋 Found ${manageUsersSnap.size} users in manage_users`);
+      const list: AvailableTeam[] = [];
 
-        manageUsersSnap.forEach((docSnap) => {
-          const data = docSnap.data();
-          if (seenIds.has(docSnap.id)) return;
+      snap.forEach((d) => {
+        const x: any = d.data();
 
-          if (data.status === 'active' && data.userType !== 'eoc') {
-            const role = data.role || 'Responder';
-            const name = data.name || 'Unknown Responder';
-            const userId = docSnap.id;
+        // Only active teams
+        if ((x.status || 'active') !== 'active') return;
 
-            const alreadyAssigned =
-              (incident.dispatchedUnits || '')
-                .split(',')
-                .map((n) => n.trim())
-                .includes(name);
-            if (alreadyAssigned) return;
+        // Skip teams past their 24-hour lifetime
+        const createdMs = teamToMs(x.createdAtServer || x.createdAt);
+        const expiresMs = x.expiresAt
+          ? teamToMs(x.expiresAt)
+          : createdMs
+          ? createdMs + TEAM_LIFETIME_MS
+          : 0;
+        if (expiresMs && expiresMs <= nowMs) return;
 
-            respondersList.push({
-              id: userId,
-              name,
-              role,
-              type: getUnitTypeFromRole(role),
-              capability: getCapabilityFromRole(role),
-              eta: getETA(role),
-              code: getUnitCode(name, role),
-              station: data.station || data.department || '',
-              profile: data.profile || '',
-              phone: data.phone || '',
-              specialization: data.specialization || '',
-              status: 'available',
-            });
-            seenIds.add(userId);
-          }
+        const name = (x.name || '').toString().trim();
+        if (!name) return;
+
+        // Skip teams already dispatched to this incident
+        if (alreadyDispatched.includes(name.toLowerCase())) return;
+
+        // Build the member list: leader first, then everyone else (de-duplicated)
+        const seen = new Set<string>();
+        const members: { id: string; name: string }[] = [];
+        const addMember = (id: any, memberName: any) => {
+          const mid = (id || '').toString().trim();
+          if (!mid || seen.has(mid)) return;
+          seen.add(mid);
+          members.push({
+            id: mid,
+            name: (memberName || '').toString().trim() || 'Member',
+          });
+        };
+
+        addMember(x.leaderId, x.leaderName || 'Leader');
+        (x.members || []).forEach((m: any) => addMember(m?.id, m?.name));
+        (x.memberIds || []).forEach((id: string) => addMember(id, ''));
+
+        if (members.length === 0) return;
+
+        const type = (x.type || 'Response Team').toString();
+
+        list.push({
+          id: d.id,
+          name,
+          type,
+          leaderId: (x.leaderId || '').toString(),
+          leaderName: (x.leaderName || 'N/A').toString(),
+          members,
+          code: getTeamCode(type),
+          eta: '8 mins',
         });
-      } catch (err) {
-        console.error('❌ Error loading manage_users:', err);
-      }
+      });
 
-      respondersList.sort((a, b) => a.name.localeCompare(b.name));
+      list.sort((a, b) => a.name.localeCompare(b.name));
 
-      console.log(`✅ Loaded ${respondersList.length} available responders`);
-      setAvailableResponders(respondersList);
+      console.log(`✅ Loaded ${list.length} available teams`);
+      setAvailableTeams(list);
 
-      if (respondersList.length === 0) {
+      if (list.length === 0) {
         setDispatchError(
-          'No available responders found. Add responders in Manage Users to see them here.'
+          'No available teams found. Create a team in Create Team to see it here.'
         );
       }
     } catch (err: any) {
-      console.error('❌ Error loading available responders:', err);
-      setDispatchError(err?.message || 'Failed to load available responders.');
+      console.error('❌ Error loading available teams:', err);
+      setDispatchError(err?.message || 'Failed to load available teams.');
     } finally {
       setDispatchLoading(false);
     }
   };
 
-  const handleToggleResponder = (responderId: string) => {
-    setSelectedResponderIds((prev) =>
-      prev.includes(responderId)
-        ? prev.filter((id) => id !== responderId)
-        : [...prev, responderId]
+  const handleToggleTeam = (teamId: string) => {
+    setSelectedTeamIds((prev) =>
+      prev.includes(teamId)
+        ? prev.filter((id) => id !== teamId)
+        : [...prev, teamId]
     );
   };
 
   const handleDispatchBackupResponders = async () => {
     if (!dispatchTargetIncident) return;
-    if (selectedResponderIds.length === 0) {
-      alert('⚠️ Please select at least one responder to dispatch.');
+    if (selectedTeamIds.length === 0) {
+      alert('⚠️ Please select at least one team to dispatch.');
       return;
     }
 
     setIsDispatchingBackup(true);
+    setDispatchError(null);
 
     try {
       const db = firestore;
       const incident = dispatchTargetIncident;
+
+      const selectedTeams = availableTeams.filter((t) =>
+        selectedTeamIds.includes(t.id)
+      );
+      const teamNames = selectedTeams.map((t) => t.name).join(', ');
 
       // ✅ Capture the ORIGINAL backup request (before we write anything)
       const originalBackup = findBackupFor(incident);
       const originalBackupLoc = findBackupLocationFor(incident);
       const originalLive = findLiveResponderLocationFor(incident);
 
-      // ✅ Exclude the EOC itself from the requester resolution so EOC
-      //    never receives its own backup messages.
-      const candidateRequesterIds = [
-        originalBackupLoc?.userId,
-        originalLive?.userId,
-        incident.userId,
-      ]
-        .map((v) => (v || '').toString().trim())
-        .filter((v) => v.length > 0);
-
+      // The responder who asked for backup. They are NOT sent a "you've been
+      // dispatched" notification for their own request; they get a confirmation
+      // message instead.
       const requesterUserId =
-        candidateRequesterIds.find(
-          (id) => !selectedResponderIds.includes(id)
-        ) || '';
+        [originalBackupLoc?.userId, originalLive?.userId, incident.userId]
+          .map((v) => (v || '').toString().trim())
+          .find((v) => v.length > 0) || '';
 
-      const selectedResponders = availableResponders.filter((r) =>
-        selectedResponderIds.includes(r.id)
-      );
+      // Flatten teams → members to notify (de-duplicated across teams)
+      const notified = new Set<string>();
+      const jobs: {
+        team: AvailableTeam;
+        memberId: string;
+        memberName: string;
+      }[] = [];
 
-      const responderNames = selectedResponders.map((r) => r.name).join(', ');
-
-      const notifPromises = selectedResponders.map((responder) => {
-        const notifRef = collection(db, 'responder_notifications');
-        return setDoc(doc(notifRef), {
-          userId: responder.id,
-          incidentId: incident.id,
-          type: incident.type || 'Unknown Incident',
-          specificType: null,
-          location: incident.location || 'Unknown location',
-          description: incident.description || 'No description',
-          date:
-            incident.date ||
-            new Date().toLocaleDateString('en-US', {
-              month: 'long',
-              day: 'numeric',
-              year: 'numeric',
-            }),
-          time: incident.time || new Date().toLocaleTimeString(),
-          status: 'dispatched',
-          severity: getSeverity(incident.type),
-          photoUrl: null,
-          lat: incident.lat || 0,
-          lng: incident.lng || 0,
-          casualties: { injured: 0, fatalities: 0, trapped: 0 },
-          reporterName: null,
-          reporterPhone: null,
-          reporter: null,
-          phone: null,
-          assignedBy: 'EOC Backup Dispatch',
-          dispatchedAt: new Date().toISOString(),
-          createdAt: serverTimestamp(),
-          read: false,
-          isAssignedToUser: true,
-          isBackup: true,
-          unitName: responder.name,
-          unitCode: responder.code,
-          unitType: responder.type,
-          eta: responder.eta,
-          responderUid: responder.id,
+      selectedTeams.forEach((team) => {
+        team.members.forEach((m) => {
+          if (m.id === requesterUserId || notified.has(m.id)) return;
+          notified.add(m.id);
+          jobs.push({ team, memberId: m.id, memberName: m.name });
         });
       });
 
-      await Promise.all(notifPromises);
+      if (jobs.length === 0) {
+        throw new Error(
+          'The selected teams have no members to notify (or the only member is the responder who requested backup).'
+        );
+      }
+
+      // 1) Notify every member of every selected team
+      await Promise.all(
+        jobs.map(({ team, memberId, memberName }) =>
+          setDoc(doc(collection(db, 'responder_notifications')), {
+            userId: memberId,
+            incidentId: incident.id,
+            type: incident.type || 'Unknown Incident',
+            specificType: null,
+            location: incident.location || 'Unknown location',
+            description: incident.description || 'No description',
+            date:
+              incident.date ||
+              new Date().toLocaleDateString('en-US', {
+                month: 'long',
+                day: 'numeric',
+                year: 'numeric',
+              }),
+            time: incident.time || new Date().toLocaleTimeString(),
+            status: 'dispatched',
+            severity: getSeverity(incident.type),
+            photoUrl: null,
+            lat: incident.lat || 0,
+            lng: incident.lng || 0,
+            casualties: { injured: 0, fatalities: 0, trapped: 0 },
+            reporterName: null,
+            reporterPhone: null,
+            reporter: null,
+            phone: null,
+            assignedBy: 'EOC Backup Dispatch',
+            dispatchedAt: new Date().toISOString(),
+            createdAt: serverTimestamp(),
+            read: false,
+            isAssignedToUser: true,
+            isBackup: true,
+            teamId: team.id,
+            teamName: team.name,
+            unitName: team.name,
+            unitCode: team.code,
+            unitType: team.type,
+            eta: team.eta,
+            responderUid: memberId,
+            responderName: memberName,
+          })
+        )
+      );
       console.log(
-        `✅ Sent backup notifications to ${selectedResponders.length} responders`
+        `✅ Sent backup notifications to ${jobs.length} team member(s) across ${selectedTeams.length} team(s)`
       );
 
+      // 2) monitoring_status
       if (incident.firebaseId) {
         const newDispatched = incident.dispatchedUnits
-          ? `${incident.dispatchedUnits}, ${responderNames}`
-          : responderNames;
+          ? `${incident.dispatchedUnits}, ${teamNames}`
+          : teamNames;
 
-        const monitorRef = doc(db, 'monitoring_status', incident.firebaseId);
-        await updateDoc(monitorRef, {
+        await updateDoc(doc(db, 'monitoring_status', incident.firebaseId), {
           needsBackup: false,
           backupDispatched: true,
           dispatchedUnits: newDispatched,
+          backupDispatchedTeams: selectedTeams.map((t) => ({
+            id: t.id,
+            name: t.name,
+          })),
           backupDispatchedAt: serverTimestamp(),
           updatedAt: serverTimestamp(),
         });
-        console.log('✅ Updated monitoring_status with backup units');
+        console.log('✅ Updated monitoring_status with backup teams');
       }
 
-      // ✅ REMOVED: no more writing to `backup_requests` here.
-      //    `backup_requests` is only for INCOMING requests from responders.
-      //    Writing to it from the EOC dispatch flow was what created the
-      //    "EOC Manual Backup [incidentId] — Backup dispatched by EOC: …"
-      //    card in the EOC's own message box.
-
-      // ✅ Notify the responder who REQUESTED backup (shows in their EOC Message Box)
-      //    Guarded so the EOC never messages itself, and skips if the
-      //    resolved requester is one of the dispatched responders.
+      // 3) Tell the responder who REQUESTED backup (shows in their EOC Message Box)
       try {
-        const requesterId = requesterUserId;
-        const isSelf = requesterId && selectedResponderIds.includes(requesterId);
-        if (requesterId && !isSelf) {
+        if (requesterUserId) {
           const reqCategory = originalBackup?.category || 'Backup Request';
           const reqDescription = originalBackup?.description || '';
 
-          const unitLines = selectedResponders
-            .map((r, i) => `${i + 1}. ${r.name} (${r.type} • ${r.code}) — ETA ${r.eta}`)
+          const unitLines = selectedTeams
+            .map(
+              (t, i) =>
+                `${i + 1}. ${t.name} (${t.type} • ${t.code}) — Leader: ${t.leaderName}, ` +
+                `${t.members.length} member${t.members.length > 1 ? 's' : ''} — ETA ${t.eta}`
+            )
             .join('\n');
 
           const msgBody =
@@ -2175,12 +2150,12 @@ const MonitorIncidentStatus: React.FC<MonitorIncidentStatusProps> = ({
             (reqDescription ? `📝 Details: ${reqDescription}\n` : '') +
             `🚨 Incident: ${incident.title || incident.type} (${incident.id})\n` +
             `📍 Location: ${incident.location || 'Unknown'}\n\n` +
-            `🚑 Dispatched responder${selectedResponders.length > 1 ? 's' : ''}:\n` +
+            `🚑 Dispatched team${selectedTeams.length > 1 ? 's' : ''}:\n` +
             `${unitLines}\n\n` +
             `Stay safe and hold your position until backup arrives.`;
 
           await addDoc(collection(db, 'responder_messages'), {
-            userId: requesterId,
+            userId: requesterUserId,
             from: 'EOC',
             subject: `Backup Dispatched — ${reqCategory}`,
             message: msgBody,
@@ -2191,18 +2166,14 @@ const MonitorIncidentStatus: React.FC<MonitorIncidentStatusProps> = ({
 
           try {
             await sendPushToUser(
-              requesterId,
+              requesterUserId,
               '🚑 Backup Dispatched',
-              `EOC dispatched ${responderNames} for your "${reqCategory}" request.`,
+              `EOC dispatched ${teamNames} for your "${reqCategory}" request.`,
               { incidentId: incident.id, type: 'backup_dispatched' }
             );
           } catch (pushErr) {
             console.warn('Push to requesting responder failed:', pushErr);
           }
-        } else if (isSelf) {
-          console.warn(
-            'Skipped backup message: requester is the same user being dispatched (EOC self-dispatch).'
-          );
         } else {
           console.warn('No requesting responder userId found; skipped message.');
         }
@@ -2210,7 +2181,7 @@ const MonitorIncidentStatus: React.FC<MonitorIncidentStatusProps> = ({
         console.warn('Could not message requesting responder:', msgErr);
       }
 
-      // ── reporter notify block (unchanged) ───────────────────
+      // 4) Notify the reporter
       try {
         const reportsRef = collection(db, 'incident_reports');
         const allReports = await getDocs(reportsRef);
@@ -2232,14 +2203,14 @@ const MonitorIncidentStatus: React.FC<MonitorIncidentStatusProps> = ({
           await setDoc(doc(userNotifRef), {
             userId: reporterUserId,
             reportId: incident.id,
-            title: '🚑 Backup Responders Dispatched',
-            message: `Additional responders have been dispatched to your report: ${responderNames}.`,
+            title: '🚑 Backup Teams Dispatched',
+            message: `Additional response teams have been dispatched to your report: ${teamNames}.`,
             incidentType: incident.type || 'Unknown',
-            assignedResponders: selectedResponders.map((r) => ({
-              name: r.name,
-              role: r.role || '',
-              type: r.type || '',
-              eta: r.eta || '',
+            assignedResponders: selectedTeams.map((t) => ({
+              name: t.name,
+              role: `Led by ${t.leaderName}`,
+              type: t.type,
+              eta: t.eta,
             })),
             read: false,
             createdAt: serverTimestamp(),
@@ -2248,8 +2219,8 @@ const MonitorIncidentStatus: React.FC<MonitorIncidentStatusProps> = ({
 
           await sendPushToUser(
             reporterUserId,
-            '🚑 Backup Responders Dispatched',
-            `Additional responders have been dispatched to your report: ${responderNames}.`,
+            '🚑 Backup Teams Dispatched',
+            `Additional response teams have been dispatched to your report: ${teamNames}.`,
             { reportId: incident.id, type: 'backup_dispatch' }
           );
         }
@@ -2257,18 +2228,20 @@ const MonitorIncidentStatus: React.FC<MonitorIncidentStatusProps> = ({
         console.warn('Could not notify reporter of backup dispatch:', notifErr);
       }
 
-      for (const responder of selectedResponders) {
+      // 5) Seed responder_tracking for each notified team member
+      for (const { team, memberId, memberName } of jobs) {
         try {
           const trackingRef = collection(db, 'responder_tracking');
           const existing = await getDocs(
-            query(trackingRef, where('userId', '==', responder.id))
+            query(trackingRef, where('userId', '==', memberId))
           );
 
           if (existing.empty) {
-            const trackingDoc = doc(trackingRef);
-            await setDoc(trackingDoc, {
-              userId: responder.id,
-              responderName: responder.name,
+            await setDoc(doc(trackingRef), {
+              userId: memberId,
+              responderName: memberName,
+              teamId: team.id,
+              teamName: team.name,
               incidentId: incident.id,
               status: 'dispatched',
               lat: incident.lat || 14.5995,
@@ -2277,10 +2250,11 @@ const MonitorIncidentStatus: React.FC<MonitorIncidentStatusProps> = ({
               createdAt: serverTimestamp(),
             });
           } else {
-            const existingDoc = existing.docs[0];
-            await updateDoc(existingDoc.ref, {
+            await updateDoc(existing.docs[0].ref, {
               incidentId: incident.id,
-              responderName: responder.name,
+              responderName: memberName,
+              teamId: team.id,
+              teamName: team.name,
               status: 'dispatched',
               updatedAt: serverTimestamp(),
             });
@@ -2290,8 +2264,11 @@ const MonitorIncidentStatus: React.FC<MonitorIncidentStatusProps> = ({
         }
       }
 
+      // 6) Activity feed
       const requestedBy =
-        originalBackup?.responderName || originalBackupLoc?.responderName || 'a responder';
+        originalBackup?.responderName ||
+        originalBackupLoc?.responderName ||
+        'a responder';
       const backupWhy = originalBackup
         ? ` · Request: ${originalBackup.category}${
             originalBackup.description ? ` — "${originalBackup.description}"` : ''
@@ -2306,9 +2283,10 @@ const MonitorIncidentStatus: React.FC<MonitorIncidentStatusProps> = ({
         tone: 'gold',
         title: `🚑 Backup Dispatched — ${incident.type || 'Incident'}`,
         meta:
-          `EOC dispatched ${responderNames} as backup for the ${incident.type || 'Incident'} ` +
-          `incident at ${incident.location || 'unknown location'} (requested by ${requestedBy})` +
-          `${backupWhy}${backupWhere}`,
+          `EOC dispatched team${selectedTeams.length > 1 ? 's' : ''} ${teamNames} ` +
+          `(${jobs.length} responder${jobs.length > 1 ? 's' : ''}) as backup for the ` +
+          `${incident.type || 'Incident'} incident at ${incident.location || 'unknown location'} ` +
+          `(requested by ${requestedBy})${backupWhy}${backupWhere}`,
       });
 
       setDispatchSuccess(true);
@@ -2321,8 +2299,8 @@ const MonitorIncidentStatus: React.FC<MonitorIncidentStatusProps> = ({
                 needsBackup: false,
                 backupDispatched: true,
                 dispatchedUnits: i.dispatchedUnits
-                  ? `${i.dispatchedUnits}, ${responderNames}`
-                  : responderNames,
+                  ? `${i.dispatchedUnits}, ${teamNames}`
+                  : teamNames,
               }
             : i
         )
@@ -2331,11 +2309,11 @@ const MonitorIncidentStatus: React.FC<MonitorIncidentStatusProps> = ({
       setTimeout(() => {
         setShowDispatchModal(false);
         setDispatchSuccess(false);
-        setSelectedResponderIds([]);
+        setSelectedTeamIds([]);
       }, 1800);
     } catch (err: any) {
-      console.error('❌ Error dispatching backup responders:', err);
-      setDispatchError(err?.message || 'Failed to dispatch backup responders.');
+      console.error('❌ Error dispatching backup teams:', err);
+      setDispatchError(err?.message || 'Failed to dispatch backup teams.');
     } finally {
       setIsDispatchingBackup(false);
     }
@@ -3180,7 +3158,6 @@ const MonitorIncidentStatus: React.FC<MonitorIncidentStatusProps> = ({
                       <span className="stat-label">Active Incidents</span>
                     </div>
                   </div>
-                  {/* ❌ REMOVED: hardcoded "Responders: 42" pill */}
 
                   {/* ✅ Available Units — live count, same rule as AppEOC dashboard */}
                   <div className="stat-pill units">
@@ -3675,8 +3652,8 @@ const MonitorIncidentStatus: React.FC<MonitorIncidentStatusProps> = ({
                     gap: 10,
                   }}
                 >
-                  <i className="fa fa-truck" style={{ color: '#F59E0B' }}></i>{' '}
-                  Dispatch Backup Responders
+                  <i className="fa fa-users" style={{ color: '#F59E0B' }}></i>{' '}
+                  Dispatch Backup Teams
                 </h3>
                 <button
                   onClick={() => setShowDispatchModal(false)}
@@ -3816,15 +3793,15 @@ const MonitorIncidentStatus: React.FC<MonitorIncidentStatusProps> = ({
                         fontWeight: 600,
                       }}
                     >
-                      Loading available responders…
+                      Loading available teams…
                     </div>
                     <div style={{ color: '#94A3B8', fontSize: 12 }}>
-                      Fetching from Manage Users
+                      Fetching from Create Team
                     </div>
                   </div>
                 )}
 
-                {!dispatchLoading && dispatchError && availableResponders.length === 0 && (
+                {!dispatchLoading && dispatchError && availableTeams.length === 0 && (
                   <div
                     style={{
                       display: 'flex',
@@ -3850,7 +3827,7 @@ const MonitorIncidentStatus: React.FC<MonitorIncidentStatusProps> = ({
                         fontWeight: 700,
                       }}
                     >
-                      No Available Responders
+                      No Available Teams
                     </div>
                     <div
                       style={{
@@ -3861,6 +3838,24 @@ const MonitorIncidentStatus: React.FC<MonitorIncidentStatusProps> = ({
                     >
                       {dispatchError}
                     </div>
+                  </div>
+                )}
+
+                {/* Error shown when dispatching fails but the team list is still visible */}
+                {!dispatchLoading && dispatchError && availableTeams.length > 0 && (
+                  <div
+                    style={{
+                      marginBottom: 12,
+                      padding: '10px 12px',
+                      background: 'rgba(220, 38, 38, 0.08)',
+                      border: '1px solid rgba(220, 38, 38, 0.3)',
+                      borderRadius: 8,
+                      color: '#FCA5A5',
+                      fontSize: 12.5,
+                    }}
+                    role="alert"
+                  >
+                    {dispatchError}
                   </div>
                 )}
 
@@ -3898,14 +3893,14 @@ const MonitorIncidentStatus: React.FC<MonitorIncidentStatusProps> = ({
                         fontSize: 12.5,
                       }}
                     >
-                      {selectedResponderIds.length} responder(s) notified and en route.
+                      {selectedTeamIds.length} team(s) notified and en route.
                     </div>
                   </div>
                 )}
 
                 {!dispatchLoading &&
                   !dispatchSuccess &&
-                  availableResponders.length > 0 && (
+                  availableTeams.length > 0 && (
                     <>
                       <div
                         style={{
@@ -3924,7 +3919,7 @@ const MonitorIncidentStatus: React.FC<MonitorIncidentStatusProps> = ({
                             letterSpacing: 0.5,
                           }}
                         >
-                          Recommended Available Units
+                          Recommended Available Teams
                         </div>
                         <div
                           style={{
@@ -3937,8 +3932,8 @@ const MonitorIncidentStatus: React.FC<MonitorIncidentStatusProps> = ({
                             fontWeight: 700,
                           }}
                         >
-                          {availableResponders.length}{' '}
-                          {availableResponders.length === 1 ? 'unit' : 'units'}
+                          {availableTeams.length}{' '}
+                          {availableTeams.length === 1 ? 'team' : 'teams'}
                         </div>
                       </div>
 
@@ -3949,12 +3944,12 @@ const MonitorIncidentStatus: React.FC<MonitorIncidentStatusProps> = ({
                           gap: 10,
                         }}
                       >
-                        {availableResponders.map((unit) => {
-                          const selected = selectedResponderIds.includes(unit.id);
+                        {availableTeams.map((team) => {
+                          const selected = selectedTeamIds.includes(team.id);
                           return (
                             <div
-                              key={unit.id}
-                              onClick={() => handleToggleResponder(unit.id)}
+                              key={team.id}
+                              onClick={() => handleToggleTeam(team.id)}
                               style={{
                                 display: 'flex',
                                 alignItems: 'center',
@@ -4007,7 +4002,6 @@ const MonitorIncidentStatus: React.FC<MonitorIncidentStatusProps> = ({
                                   width: 40,
                                   height: 40,
                                   borderRadius: '50%',
-                                  overflow: 'hidden',
                                   flexShrink: 0,
                                   background: 'rgba(37, 99, 235, 0.15)',
                                   border: '1px solid rgba(37, 99, 235, 0.3)',
@@ -4016,30 +4010,10 @@ const MonitorIncidentStatus: React.FC<MonitorIncidentStatusProps> = ({
                                   justifyContent: 'center',
                                 }}
                               >
-                                {unit.profile ? (
-                                  <img
-                                    src={unit.profile}
-                                    alt={unit.name}
-                                    style={{
-                                      width: '100%',
-                                      height: '100%',
-                                      objectFit: 'cover',
-                                    }}
-                                    onError={(e) => {
-                                      (
-                                        e.target as HTMLImageElement
-                                      ).style.display = 'none';
-                                    }}
-                                  />
-                                ) : (
-                                  <i
-                                    className="fa fa-user-circle"
-                                    style={{
-                                      fontSize: 22,
-                                      color: '#60A5FA',
-                                    }}
-                                  ></i>
-                                )}
+                                <i
+                                  className="fa fa-users"
+                                  style={{ fontSize: 18, color: '#60A5FA' }}
+                                ></i>
                               </div>
 
                               <div style={{ flex: 1, minWidth: 0 }}>
@@ -4054,7 +4028,7 @@ const MonitorIncidentStatus: React.FC<MonitorIncidentStatusProps> = ({
                                     whiteSpace: 'nowrap',
                                   }}
                                 >
-                                  {unit.name}
+                                  {team.name}
                                 </div>
                                 <div
                                   style={{
@@ -4073,7 +4047,7 @@ const MonitorIncidentStatus: React.FC<MonitorIncidentStatusProps> = ({
                                       borderRadius: 4,
                                     }}
                                   >
-                                    {unit.code}
+                                    {team.code}
                                   </span>
                                   <span
                                     style={{
@@ -4081,7 +4055,7 @@ const MonitorIncidentStatus: React.FC<MonitorIncidentStatusProps> = ({
                                       color: '#60A5FA',
                                     }}
                                   >
-                                    {unit.type}
+                                    {team.type}
                                   </span>
                                   <span
                                     style={{
@@ -4089,7 +4063,8 @@ const MonitorIncidentStatus: React.FC<MonitorIncidentStatusProps> = ({
                                       color: '#64748B',
                                     }}
                                   >
-                                    • {unit.role}
+                                    • {team.members.length} member
+                                    {team.members.length > 1 ? 's' : ''}
                                   </span>
                                 </div>
                                 <div
@@ -4099,9 +4074,13 @@ const MonitorIncidentStatus: React.FC<MonitorIncidentStatusProps> = ({
                                     marginTop: 3,
                                   }}
                                 >
-                                  {unit.capability}
+                                  <i
+                                    className="fa fa-user-shield"
+                                    style={{ marginRight: 4 }}
+                                  ></i>
+                                  Leader: {team.leaderName}
                                 </div>
-                                {unit.station && (
+                                {team.members.length > 1 && (
                                   <div
                                     style={{
                                       fontSize: 10.5,
@@ -4109,11 +4088,10 @@ const MonitorIncidentStatus: React.FC<MonitorIncidentStatusProps> = ({
                                       marginTop: 2,
                                     }}
                                   >
-                                    <i
-                                      className="fa fa-building"
-                                      style={{ marginRight: 3 }}
-                                    ></i>
-                                    {unit.station}
+                                    {team.members
+                                      .slice(1)
+                                      .map((m) => m.name)
+                                      .join(', ')}
                                   </div>
                                 )}
                               </div>
@@ -4139,7 +4117,7 @@ const MonitorIncidentStatus: React.FC<MonitorIncidentStatusProps> = ({
                                     letterSpacing: 0.3,
                                   }}
                                 >
-                                  Available
+                                  Active
                                 </span>
                               </div>
                             </div>
@@ -4174,10 +4152,11 @@ const MonitorIncidentStatus: React.FC<MonitorIncidentStatusProps> = ({
                             lineHeight: 1.5,
                           }}
                         >
-                          Select one or more responders to dispatch as{' '}
+                          Select one or more teams to dispatch as{' '}
                           <strong style={{ color: '#FBBF24' }}>backup</strong> for
-                          this incident. They will receive a notification and
-                          appear on the map once they accept.
+                          this incident. The team leader and every member will
+                          receive a notification and appear on the map once they
+                          accept.
                         </div>
                       </div>
                     </>
@@ -4202,15 +4181,15 @@ const MonitorIncidentStatus: React.FC<MonitorIncidentStatusProps> = ({
                     fontSize: 12.5,
                   }}
                 >
-                  {selectedResponderIds.length > 0 ? (
+                  {selectedTeamIds.length > 0 ? (
                     <>
                       <strong style={{ color: '#60A5FA' }}>
-                        {selectedResponderIds.length}
+                        {selectedTeamIds.length}
                       </strong>{' '}
                       selected
                     </>
                   ) : (
-                    'Select responders to dispatch'
+                    'Select teams to dispatch'
                   )}
                 </div>
                 <div style={{ display: 'flex', gap: 10 }}>
@@ -4231,7 +4210,7 @@ const MonitorIncidentStatus: React.FC<MonitorIncidentStatusProps> = ({
                   </button>
                   <button
                     disabled={
-                      selectedResponderIds.length === 0 ||
+                      selectedTeamIds.length === 0 ||
                       isDispatchingBackup ||
                       dispatchSuccess
                     }
@@ -4239,7 +4218,7 @@ const MonitorIncidentStatus: React.FC<MonitorIncidentStatusProps> = ({
                     style={{
                       padding: '8px 22px',
                       background:
-                        selectedResponderIds.length === 0 ||
+                        selectedTeamIds.length === 0 ||
                         isDispatchingBackup ||
                         dispatchSuccess
                           ? 'rgba(245, 158, 11, 0.4)'
@@ -4250,7 +4229,7 @@ const MonitorIncidentStatus: React.FC<MonitorIncidentStatusProps> = ({
                       fontSize: 14,
                       fontWeight: 600,
                       cursor:
-                        selectedResponderIds.length === 0 ||
+                        selectedTeamIds.length === 0 ||
                         isDispatchingBackup ||
                         dispatchSuccess
                           ? 'not-allowed'
@@ -4259,7 +4238,7 @@ const MonitorIncidentStatus: React.FC<MonitorIncidentStatusProps> = ({
                       alignItems: 'center',
                       gap: 6,
                       opacity:
-                        selectedResponderIds.length === 0 ||
+                        selectedTeamIds.length === 0 ||
                         isDispatchingBackup ||
                         dispatchSuccess
                           ? 0.5
@@ -4269,8 +4248,8 @@ const MonitorIncidentStatus: React.FC<MonitorIncidentStatusProps> = ({
                     <i className="fa fa-paper-plane"></i>{' '}
                     {isDispatchingBackup
                       ? 'Dispatching…'
-                      : `Dispatch ${selectedResponderIds.length || ''} Backup${
-                          selectedResponderIds.length === 1 ? '' : 's'
+                      : `Dispatch ${selectedTeamIds.length || ''} Team${
+                          selectedTeamIds.length === 1 ? '' : 's'
                         }`}
                   </button>
                 </div>

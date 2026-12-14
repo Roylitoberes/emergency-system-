@@ -15,6 +15,7 @@ import ManageUsers from './components/ManageUsers';
 import CDRRMOLogin from './components/CDRRMOLogin';
 import AppEOC from './AppEOC';
 import DashboardHome from './components/DashboardHome';
+import CreateTeam from './components/CreateTeam';   // ✅ NEW
 
 import './css/Navbar.css';
 
@@ -258,6 +259,7 @@ const App: React.FC = () => {
       case 'incidents': return <IncidentReports incidents={incidents} setSelectedIncident={setSelectedIncident} />;
       case 'validate': return <ValidateIncident />;
       case 'users': return <ManageUsers onEOCCreating={setEOCCreating} />;
+      case 'teams': return <CreateTeam />;   // ✅ NEW
       default: return renderDashboard();
     }
   };

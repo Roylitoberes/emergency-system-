@@ -1,7 +1,7 @@
 // GoogleMap.tsx
 // ✅ Responder pins are read directly from the responderLocations prop,
 //    which is backed by a persistent module-level store in AppEOC.
-// ✅ Pins are ONLY removed when the responder's status is 'resolved'
+// ✅ Responder markers/routes are removed when the responder's status is 'resolved' / 'declined'
 //    OR when the incident they are responding to no longer exists on the map.
 // ✅ The map is NOT remounted when a live incident is clicked — we fly via
 //    focusIncidentId + focusNonce.
@@ -18,6 +18,17 @@
 //         app, the new polyline is drawn IMMEDIATELY on the EOC GoogleMap
 //         without needing to click another navbar item. We detect this via a
 //         content-signature comparison instead of a simple "route exists" guard.
+// ✅ NEW (DECLINE): When the assigned responder declines the dispatch:
+//         - 'declined' is treated as an inactive mission (isMissionActive).
+//         - The responder state MIRRORS the persistent store prop exactly, so a
+//           responder removed from the store disappears from the map too
+//           (marker, polyline, outline and distance bubble).
+//         - The incident pin STAYS on the map. Its popup + pin label flip to
+//           DECLINED (with the decline reason). 'declined' is included in the
+//           responder_notifications query, and responder_tracking is also
+//           watched so the status flips even if the notification doc lags.
+//         - If the EOC dispatches the incident again (newer dispatch time),
+//           the pin returns to normal DISPATCHED.
 
 import React, { useEffect, useRef, useState, useMemo } from 'react';
 import L from 'leaflet';
@@ -47,6 +58,7 @@ const normalizeStatus = (status?: string) => {
   if (s === 'dispatched') return 'dispatched';
   if (s === 'backup') return 'backup';
   if (s === 'resolved' || s === 'completed') return 'resolved';
+  if (s === 'declined') return 'declined';
   return s || 'dispatched';
 };
 
@@ -56,6 +68,7 @@ const statusLabel = (status?: string) => {
     case 'on_scene': return 'ON SCENE';
     case 'backup': return 'BACKUP REQUESTED';
     case 'resolved': return 'RESOLVED';
+    case 'declined': return 'DECLINED';
     case 'dispatched': return 'DISPATCHED';
     default: return (status || 'DISPATCHED').toUpperCase();
   }
@@ -67,6 +80,7 @@ const statusBg = (status?: string) => {
     case 'on_scene': return '#E6F4EC';
     case 'backup': return '#FEF3E2';
     case 'resolved': return '#E5E7EB';
+    case 'declined': return '#FEE2E2';
     default: return '#FEF2F2';
   }
 };
@@ -77,13 +91,16 @@ const statusColor = (status?: string) => {
     case 'on_scene': return '#0B6B43';
     case 'backup': return '#F59E0B';
     case 'resolved': return '#4B5563';
+    case 'declined': return '#B91C1C';
     default: return '#EF4444';
   }
 };
 
+// ✅ 'declined' is an inactive mission for the RESPONDER (its marker + route are removed).
+//    The incident pin itself stays on the map and its popup shows DECLINED.
 const isMissionActive = (status?: string) => {
   const s = normalizeStatus(status);
-  return s !== 'resolved' && s !== '';
+  return s !== 'resolved' && s !== 'declined' && s !== '';
 };
 
 // =====================================================
@@ -121,10 +138,15 @@ const colorForResponder = (id: string) => {
 const createPinIcon = (
   isDispatched: boolean = false,
   isSelected: boolean = false,
-  isHovered: boolean = false
+  isHovered: boolean = false,
+  isDeclined: boolean = false
 ) => {
   const size = isSelected ? 48 : isHovered ? 42 : 36;
   const pinColor = '#EF4444';
+  const badgeColor = isDeclined ? '#6B7280' : '#2563EB';
+  const badgeGlyph = isDeclined ? '✕' : '✓';
+  const labelText = isDeclined ? 'Declined' : 'Dispatched';
+  const labelBg = isDeclined ? 'rgba(107,114,128,0.95)' : 'rgba(239,68,68,0.9)';
 
   return L.divIcon({
     className: 'custom-pin-marker',
@@ -144,10 +166,10 @@ const createPinIcon = (
           <circle cx="18" cy="20" r="9" fill="white" opacity="0.9" />
           <circle cx="18" cy="20" r="6" fill="${pinColor}" />
           <circle cx="15" cy="17" r="2" fill="white" opacity="0.5" />
-          ${isSelected || isDispatched ? `<circle cx="32" cy="6" r="8" fill="#2563EB" stroke="white" stroke-width="2"/><path d="M29 7 L32 10 L35 7" stroke="white" stroke-width="2.5" fill="none" stroke-linecap="round" stroke-linejoin="round"/>` : ''}
+          ${isSelected || isDispatched ? `<circle cx="32" cy="6" r="8" fill="${badgeColor}" stroke="white" stroke-width="2"/>` : ''}
         </svg>
-        ${isSelected || isDispatched ? `<div style="position:absolute;top:-12px;right:-12px;width:24px;height:24px;background:#2563EB;border-radius:50%;border:2px solid white;display:flex;align-items:center;justify-content:center;font-size:12px;color:white;box-shadow:0 2px 8px rgba(37,99,235,0.4);">✓</div>` : ''}
-        ${isDispatched ? `<div style="position:absolute;bottom:-22px;font-size:8px;color:white;background:rgba(239,68,68,0.9);padding:2px 10px;border-radius:10px;white-space:nowrap;font-weight:600;letter-spacing:0.3px;text-transform:uppercase;">Dispatched</div>` : ''}
+        ${isSelected || isDispatched ? `<div style="position:absolute;top:-12px;right:-12px;width:24px;height:24px;background:${badgeColor};border-radius:50%;border:2px solid white;display:flex;align-items:center;justify-content:center;font-size:12px;color:white;box-shadow:0 2px 8px rgba(0,0,0,0.3);">${badgeGlyph}</div>` : ''}
+        ${isDispatched ? `<div style="position:absolute;bottom:-22px;font-size:8px;color:white;background:${labelBg};padding:2px 10px;border-radius:10px;white-space:nowrap;font-weight:600;letter-spacing:0.3px;text-transform:uppercase;">${labelText}</div>` : ''}
       </div>
     `,
     iconSize: [size, size * 1.4],
@@ -217,7 +239,19 @@ interface IncidentMarker {
   originalId?: string;
   incidentId?: string;
   status?: string;
+  dispatchedAtMs?: number;   // ✅ used to tell an old dispatch from a re-dispatch after a decline
+  declineReason?: string;    // ✅ shown in the popup when the responder declined
 }
+
+// ✅ Converts Firestore Timestamp / ISO string / number → milliseconds
+const toMillis = (val: any): number => {
+  if (!val) return 0;
+  if (typeof val?.toMillis === 'function') return val.toMillis();
+  if (typeof val?.seconds === 'number') return val.seconds * 1000;
+  if (typeof val === 'number') return val;
+  const d = new Date(val);
+  return isNaN(d.getTime()) ? 0 : d.getTime();
+};
 
 interface ResponderLocation {
   lat: number;
@@ -357,24 +391,23 @@ const GoogleMap: React.FC<GoogleMapProps> = ({
   const respondersRef = useRef<Record<string, ResponderLocation>>({});
   const [respondersState, setRespondersState] = useState<Record<string, ResponderLocation>>({});
 
+  // ✅ DECLINE FIX: Mirror the persistent store exactly.
+  //    The store (AppEOC) already survives reloads, so the map no longer needs
+  //    to keep "ghost" responders that the store has removed. When a responder
+  //    declines or resolves, it leaves the store → it leaves this state →
+  //    the marker, polyline, outline and distance bubble are all cleaned up
+  //    by the effects below.
   useEffect(() => {
-    const merged: Record<string, ResponderLocation> = { ...respondersRef.current };
+    const next: Record<string, ResponderLocation> = {};
 
     Object.entries(responderLocations).forEach(([id, loc]) => {
       if (!loc || typeof loc.lat !== 'number' || typeof loc.lng !== 'number') return;
-      merged[id] = loc;
+      if (!isMissionActive(loc.status)) return;
+      next[id] = loc;
     });
 
-    Object.keys(merged).forEach((id) => {
-      const propEntry = responderLocations[id];
-      if (propEntry && !isMissionActive(propEntry.status)) {
-        console.log(`[GoogleMap] 🧹 Removing resolved responder ${id}`);
-        delete merged[id];
-      }
-    });
-
-    respondersRef.current = merged;
-    setRespondersState(merged);
+    respondersRef.current = next;
+    setRespondersState(next);
   }, [responderLocations]);
 
   // =====================================================
@@ -385,7 +418,8 @@ const GoogleMap: React.FC<GoogleMapProps> = ({
     try {
       const db = getFirestore();
       const notifRef = collection(db, 'responder_notifications');
-      const q = query(notifRef, where('status', 'in', ['dispatched', 'enroute', 'on_scene', 'backup']));
+      // ✅ 'declined' is included so the pin STAYS on the map and its popup shows DECLINED
+      const q = query(notifRef, where('status', 'in', ['dispatched', 'enroute', 'on_scene', 'backup', 'declined']));
 
       unsub = onSnapshot(
         q,
@@ -428,6 +462,8 @@ const GoogleMap: React.FC<GoogleMapProps> = ({
               dispatchedUnits: data.unitName || data.dispatchedUnits || data.units || data.assignedUnits || '',
               location: data.location || data.address || 'Unknown location',
               status: data.status || 'dispatched',
+              dispatchedAtMs: toMillis(data.dispatchedAt || data.createdAt || data.dispatchedTime),
+              declineReason: data.declineReason || '',
             });
           });
           setFirebaseIncidents(fetched);
@@ -501,8 +537,61 @@ const GoogleMap: React.FC<GoogleMapProps> = ({
     return () => { if (unsub) unsub(); };
   }, []);
 
+  // =====================================================
+  // ✅ FIREBASE: responder_tracking → which incidents were DECLINED
+  //    Hides the red incident pin + popup right away when the assigned
+  //    responder taps "Decline dispatch", even if the notification doc
+  //    is slow to change or has more than one copy.
+  // =====================================================
+  const [declinedAt, setDeclinedAt] = useState<Record<string, number>>({});
+  const [declinedReasons, setDeclinedReasons] = useState<Record<string, string>>({});
+
+  useEffect(() => {
+    let unsub: (() => void) | undefined;
+    try {
+      const db = getFirestore();
+      unsub = onSnapshot(
+        collection(db, 'responder_tracking'),
+        (snap) => {
+          const next: Record<string, number> = {};
+          const reasons: Record<string, string> = {};
+          snap.docs.forEach((docSnap) => {
+            const data: any = docSnap.data();
+            if (normalizeStatus(data.status) !== 'declined') return;
+            const key = String(data.incidentId || docSnap.id);
+            next[key] = toMillis(data.declinedAt) || toMillis(data.updatedAt) || Date.now();
+            reasons[key] = (data.declineReason || '').toString();
+          });
+          setDeclinedAt(next);
+          setDeclinedReasons(reasons);
+          console.log('[GoogleMap] 🚫 Declined incidents:', Object.keys(next));
+        },
+        (err) => console.error('❌ responder_tracking (declined) error:', err),
+      );
+    } catch (err) {
+      console.error('❌ Failed to init declined listener:', err);
+    }
+    return () => { if (unsub) unsub(); };
+  }, []);
+
   const finalIncidents: IncidentMarker[] = useMemo(() => {
-    const merged: IncidentMarker[] = [...firebaseIncidents];
+    // Incidents whose responder declined STAY on the map, but their status
+    // flips to 'declined' (popup + pin label). If the EOC dispatches the
+    // incident AGAIN later (newer dispatch time), it goes back to normal.
+    const visibleFirebase = firebaseIncidents.map((inc) => {
+      const key = String(inc.incidentId || inc.id);
+      const at = declinedAt[key];
+      if (at && (inc.dispatchedAtMs ?? 0) <= at) {
+        return {
+          ...inc,
+          status: 'declined',
+          declineReason: inc.declineReason || declinedReasons[key] || '',
+        };
+      }
+      return inc;
+    });
+
+    const merged: IncidentMarker[] = [...visibleFirebase];
     incidents.forEach((incident) => {
       const exists = merged.some(
         (m) => m.originalId === incident.originalId || m.id === incident.id ||
@@ -511,7 +600,7 @@ const GoogleMap: React.FC<GoogleMapProps> = ({
       if (!exists) merged.push(incident);
     });
     return merged;
-  }, [firebaseIncidents, incidents]);
+  }, [firebaseIncidents, incidents, declinedAt, declinedReasons]);
 
   // =====================================================
   // INIT MAP
@@ -650,9 +739,11 @@ const GoogleMap: React.FC<GoogleMapProps> = ({
               ${liveStatus === 'enroute' ? 'Responder is en route to this location'
                 : liveStatus === 'on_scene' ? 'Responder has arrived at the scene'
                 : liveStatus === 'backup' ? 'Responder has requested backup for this incident'
+                : liveStatus === 'declined' ? 'Responder declined this dispatch'
                 : 'Units have been dispatched to this location'}
             </div>
           </div>
+          ${liveStatus === 'declined' && incident.declineReason ? `<div class="popup-field"><strong>Reason:</strong> ${incident.declineReason}</div>` : ''}
           <div class="popup-field"><strong>Type:</strong> ${displayType}</div>
           <div class="popup-field"><strong>Status:</strong> <span style="background:${liveStatusBg};color:${liveStatusText};padding:1px 6px;border-radius:6px;font-weight:700;font-size:9.5px;margin-left:3px;">${liveStatusLabel}</span></div>
           ${(liveStatus === 'enroute' || liveStatus === 'backup') && distanceText !== '--' ? `<div style="margin:4px 0;padding:5px 8px;background:#EFF6FF;border-radius:6px;border-left:3px solid #2563EB;"><div style="display:flex;align-items:center;gap:5px;color:#1E40AF;font-weight:600;font-size:10px;margin-bottom:2px;"><i class="fa fa-route"></i> Live Route</div><div style="display:flex;justify-content:space-between;font-size:10px;color:#1E3A8A;font-weight:700;"><span>📏 ${distanceText}</span><span>⏱️ ${etaText}</span></div></div>` : ''}
@@ -660,7 +751,7 @@ const GoogleMap: React.FC<GoogleMapProps> = ({
           ${incident.location ? `<div class="popup-field"><strong>Location:</strong> ${incident.location}</div>` : ''}
           <div class="popup-divider">
             <div class="popup-location"><i class="fa fa-location-dot"></i><span>${incident.lat.toFixed(6)}, ${incident.lng.toFixed(6)}</span></div>
-            ${incident.dispatchedUnits && incident.dispatchedUnits !== 'N/A' ? `<div class="popup-units" style="background:${liveStatusBg};border-color:${liveStatusText}33;color:${liveStatusText};"><i class="fa fa-truck" style="color:${liveStatusText};"></i><span><span style="font-weight:600;color:${liveStatusText};">${incident.dispatchedUnits}</span> Dispatched</span></div>` : ''}
+            ${incident.dispatchedUnits && incident.dispatchedUnits !== 'N/A' ? `<div class="popup-units" style="background:${liveStatusBg};border-color:${liveStatusText}33;color:${liveStatusText};"><i class="fa fa-truck" style="color:${liveStatusText};"></i><span><span style="font-weight:600;color:${liveStatusText};">${incident.dispatchedUnits}</span> ${liveStatus === 'declined' ? 'Declined' : 'Dispatched'}</span></div>` : ''}
             <div style="margin-top: 4px;"><span class="popup-status" style="background:${liveStatusBg};color:${liveStatusText};"><i class="fa fa-circle" style="font-size: 5px; margin-right: 3px;"></i>${liveStatusLabel}</span></div>
           </div>
         </div>
@@ -669,12 +760,12 @@ const GoogleMap: React.FC<GoogleMapProps> = ({
       const existing = markersRef.current[key];
       if (existing) {
         existing.setLatLng([incident.lat, incident.lng]);
-        existing.setIcon(createPinIcon(true, isSelected, isHovered));
+        existing.setIcon(createPinIcon(true, isSelected, isHovered, liveStatus === 'declined'));
         existing.bindPopup(popupHtml);
         if (existing.isPopupOpen()) existing.setPopupContent(popupHtml);
       } else {
         const marker = L.marker([incident.lat, incident.lng], {
-          icon: createPinIcon(true, isSelected, isHovered),
+          icon: createPinIcon(true, isSelected, isHovered, liveStatus === 'declined'),
           zIndexOffset: isHovered ? 1000 : 0,
         }).addTo(map).bindPopup(popupHtml);
 
@@ -764,7 +855,7 @@ const GoogleMap: React.FC<GoogleMapProps> = ({
     const map = leafletMap.current;
 
     const visible: Record<string, ResponderLocation> = {};
-    
+
     // Build a set of currently active incident IDs for quick lookup
     const activeIncidentIds = new Set<string>();
     finalIncidents.forEach(inc => {
@@ -779,7 +870,7 @@ const GoogleMap: React.FC<GoogleMapProps> = ({
       if (loc.lat === 0 && loc.lng === 0) return;
       if (!isMissionActive(loc.status)) return;
 
-      // ✅ NEW: Check if the responder's incident exists on the map
+      // ✅ Check if the responder's incident exists on the map
       if (loc.incidentId) {
           const incidentExists = activeIncidentIds.has(String(loc.incidentId));
           if (!incidentExists) {
@@ -844,7 +935,7 @@ const GoogleMap: React.FC<GoogleMapProps> = ({
   // ✅ Prefers publishedRoutes (mirrors Flutter MapPage exactly)
   // ✅ FIXED: Polyline trims to stop exactly at the incident pin
   // ✅ FIXED: Polyline is PERMANENT — does not extend/change on status updates
-  // ✅ FIXED: Previous/resolved incident polylines are automatically removed
+  // ✅ FIXED: Previous/resolved/declined incident polylines are automatically removed
   // ✅ NEW: Content-signature check so a freshly-published assigned route
   //         (from "Navigate New Assigned Route") is drawn immediately.
   // =====================================================
@@ -863,9 +954,9 @@ const GoogleMap: React.FC<GoogleMapProps> = ({
     const acceptedEntries = Object.entries(respondersState).filter(([, r]) => {
       const st = normalizeStatus(r.status);
       if (st !== 'enroute' && st !== 'on_scene') return false;
-      
-      // ✅ FIX: Only accept if the incident this responder is attached to is currently active.
-      // This prevents drawing routes for resolved/previous incidents.
+
+      // ✅ Only accept if the incident this responder is attached to is currently active.
+      // This prevents drawing routes for resolved/declined/previous incidents.
       if (r.incidentId && !activeIncidentIds.has(String(r.incidentId))) {
         return false;
       }
@@ -874,10 +965,10 @@ const GoogleMap: React.FC<GoogleMapProps> = ({
 
     const acceptedIds = new Set(acceptedEntries.map(([id]) => id));
 
-    // ✅ Remove routes for responders who are no longer active OR whose incident is resolved
+    // ✅ Remove routes for responders who are no longer active OR whose incident is resolved/declined
     Object.keys(routeLayersRef.current).forEach((id) => {
       if (!acceptedIds.has(id)) {
-        console.log(`[GoogleMap] 🧹 Removing polyline for responder ${id} (incident resolved or responder inactive)`);
+        console.log(`[GoogleMap] 🧹 Removing polyline for responder ${id} (incident resolved/declined or responder inactive)`);
         routeLayersRef.current[id]?.remove();
         delete routeLayersRef.current[id];
         delete lastRouteKeyRef.current[id];
@@ -893,7 +984,7 @@ const GoogleMap: React.FC<GoogleMapProps> = ({
 
     acceptedEntries.forEach(([responderId, responder]) => {
 
-      // ✅ NEW: Instead of a "route already exists" permanence check, we
+      // ✅ Instead of a "route already exists" permanence check, we
       // compare a CONTENT SIGNATURE of the currently-drawn route against
       // the current source (published route OR OSRM fallback). If the
       // content is identical we keep the existing polyline (so status
@@ -1025,13 +1116,13 @@ const GoogleMap: React.FC<GoogleMapProps> = ({
         );
 
         if (published && !published.cleared && published.points.length >= 2) {
-          
-          // ✅ FIX: Trim the route so it stops at the incident pin, not past it.
+
+          // ✅ Trim the route so it stops at the incident pin, not past it.
           let polylinePoints = published.points;
-          
+
           let closestIndex = 0;
           let minDistance = Infinity;
-          
+
           published.points.forEach((point, index) => {
             const d = haversineKm(
               { lat: point[0], lng: point[1] },
@@ -1124,6 +1215,14 @@ const GoogleMap: React.FC<GoogleMapProps> = ({
           }
         } catch (err) {
           console.warn(`OSRM route fetch failed for ${responderId}:`, err);
+        }
+
+        // ✅ DECLINE SAFETY: the OSRM fetch is async. If the responder was
+        //    removed (declined/resolved) while we were waiting, do NOT draw
+        //    a stale route onto the map.
+        if (!respondersRef.current[responderId]) {
+          delete lastRouteKeyRef.current[responderId];
+          return;
         }
 
         const mid = polylinePoints[Math.floor(polylinePoints.length / 2)];
