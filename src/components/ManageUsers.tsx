@@ -2,7 +2,7 @@ import React, { useState, useEffect, useRef } from 'react';
 import { getAuth, createUserWithEmailAndPassword, sendPasswordResetEmail, sendEmailVerification, signOut } from 'firebase/auth';
 import { getApp, getApps, initializeApp } from 'firebase/app';
 import {
-  getFirestore, doc, setDoc, updateDoc, deleteDoc, getDoc, collection, getDocs,
+  getFirestore, doc, setDoc, updateDoc, getDoc, collection, getDocs,
   query, orderBy, where, onSnapshot, Timestamp,
 } from 'firebase/firestore';
 import { supabase } from '../supabase';
@@ -286,7 +286,7 @@ const ManageUsers: React.FC<ManageUsersProps> = ({ onEOCCreating, onUsersLoaded 
   const [editNameError, setEditNameError] = useState('');
   const [editAgeError, setEditAgeError] = useState('');
 
-  const [selectedUserType, setSelectedUserType] = useState<'eoc' | 'responder' | null>(null);
+  const [, setSelectedUserType] = useState<'eoc' | 'responder' | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'inactive' | 'archive'>('all');
   const [roleFilter, setRoleFilter] = useState<string>('all');
